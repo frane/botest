@@ -1,0 +1,152 @@
+# Excess vocabulary.
+#
+# Seeded from two studies of words whose frequency rose sharply once large
+# language models entered common use:
+#   Kobak, González-Márquez, Horvát, Lause. "Delving into LLM-assisted writing in
+#   biomedical publications through excess vocabulary." Science Advances, 2025.
+#   Juzek, Ward. "Why Does ChatGPT 'Delve' So Much? Exploring the Sources of
+#   Lexical Overrepresentation in Large Language Models." COLING 2025.
+# The list below is a curated seed built from both papers plus maintainer additions.
+# It is not a copy of either paper's table. Per-word provenance is not tracked yet.
+#
+# Each entry is one string of space-separated word forms. The first form is the
+# lemma used in the signal id, e.g. excess_vocab:delve.
+# strong: one hit is enough to mark the sentence.
+# weak: common words that only count when a sentence carries several list words.
+
+[excess_vocab]
+strong_weight = 1.0
+weak_weight = 0.5
+# A sentence is marked when the summed weights of its list words reach this value.
+sentence_threshold = 1.0
+
+strong = [
+  "delve delves delved delving",
+  "underscore underscores underscored underscoring",
+  "showcase showcases showcased showcasing",
+  "intricate intricately",
+  "intricacies intricacy",
+  "meticulous meticulously",
+  "pivotal",
+  "realm realms",
+  "tapestry tapestries",
+  "testament",
+  "commendable",
+  "invaluable",
+  "groundbreaking",
+  "unwavering",
+  "noteworthy",
+  "garner garners garnered garnering",
+  "bolster bolsters bolstered bolstering",
+  "elucidate elucidates elucidated elucidating",
+  "multifaceted",
+  "holistic holistically",
+  "seamless",
+  "unparalleled",
+  "embark embarks embarked embarking",
+  "synergy synergies",
+  "paradigm paradigms",
+  "transformative",
+  "interplay",
+  "beacon",
+  "symphony",
+  "labyrinth labyrinthine",
+  "captivating",
+  "enigmatic",
+  "whimsical",
+  "bustling",
+  "vibrant",
+  "boast boasts boasted boasting",
+  "surpass surpasses surpassed surpassing",
+  "harness harnesses harnessed harnessing",
+  "empower empowers empowered empowering",
+  "elevate elevates elevated elevating",
+  "resonate resonates resonated resonating",
+  "foster fosters fostered fostering",
+  "unleash unleashes unleashed unleashing",
+  "streamline streamlines streamlined streamlining",
+]
+
+weak = [
+  "crucial crucially",
+  "comprehensive comprehensively",
+  "notably",
+  "additionally",
+  "moreover",
+  "furthermore",
+  "significant significantly",
+  "potential",
+  "insights insight",
+  "enhance enhances enhanced enhancing",
+  "emphasize emphasizes emphasized emphasizing emphasise emphasises emphasised emphasising",
+  "exhibit exhibits exhibited exhibiting",
+  "robust",
+  "leverage leverages leveraged leveraging",
+  "landscape landscapes",
+  "navigate navigates navigated navigating",
+  "nuanced",
+  "dynamic",
+  "innovative",
+  "journey",
+  "vital",
+  "essential",
+  "strategically",
+  "primarily",
+  "profound profoundly",
+  "unlock unlocks unlocked unlocking",
+  "facilitate facilitates facilitated facilitating",
+  "utilize utilizes utilized utilizing utilise utilises utilised utilising",
+  "evolving",
+  "ecosystem",
+]
+
+# Multi-word phrases, matched on word tokens. Always strong.
+phrases = [
+  "delve into",
+  "dive into",
+  "deep dive",
+  "in the realm of",
+  "a testament to",
+  "rich tapestry",
+  "plays a crucial role",
+  "plays a pivotal role",
+  "plays a vital role",
+  "play a crucial role",
+  "play a pivotal role",
+  "it's worth noting",
+  "it is worth noting",
+  "it's important to note",
+  "it is important to note",
+  "it's important to remember",
+  "in today's fast paced",
+  "in today's digital",
+  "in today's world",
+  "ever evolving",
+  "ever changing landscape",
+  "navigate the complexities",
+  "navigating the complexities",
+  "unlock the potential",
+  "unlock the full potential",
+  "harness the power",
+  "stands as a",
+  "serves as a reminder",
+  "serves as a testament",
+  "embark on a journey",
+  "let's dive in",
+  "let's dive into",
+  "game changer",
+  "cutting edge",
+  "a game changer",
+  "at its core",
+  "in conclusion",
+  "in summary",
+  "when it comes to",
+  "the world of",
+  "a myriad of",
+  "a plethora of",
+  "shed light on",
+  "sheds light on",
+  "pave the way",
+  "paves the way",
+  "paving the way",
+]

@@ -1,0 +1,28 @@
+{
+  "version": "placeholder-0",
+  "note": "Hand-set values for the stage 1 placeholder scorer. Not fitted to data; every language reports calibrated: false until slice 2 fits temperature and thresholds per language.",
+  "fusion": {
+    "worst_decile_bonus": 0.25,
+    "min_words_for_model": 30
+  },
+  "default": {
+    "calibrated": false,
+    "temperature": 1.0,
+    "model_weight": 0.5,
+    "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+  },
+  "languages": {
+    "en": {
+      "calibrated": false,
+      "temperature": 1.0,
+      "model_weight": 0.5,
+      "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+    },
+    "de": {
+      "calibrated": false,
+      "temperature": 1.0,
+      "model_weight": 0.5,
+      "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+    }
+  }
+}

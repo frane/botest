@@ -1,0 +1,90 @@
+# Structural and phrase-level signals for English.
+
+[hedging]
+# A paragraph is marked when it holds at least min_hits hedges and their density
+# reaches per_100_words.
+per_100_words = 4.0
+min_hits = 3
+words = [
+  "arguably", "perhaps", "potentially", "possibly", "somewhat", "relatively",
+  "generally", "typically", "often", "may", "might", "could", "likely",
+  "seemingly", "presumably", "conceivably", "largely", "usually",
+]
+phrases = [
+  "to some extent", "to a certain extent", "to a certain degree", "in some cases",
+  "in many ways", "it seems", "it appears", "tends to", "tend to",
+  "can be seen as", "one could argue", "it could be argued", "in a sense",
+  "more or less", "for the most part",
+]
+
+[filler_adverb]
+words = [
+  "truly", "really", "incredibly", "extremely", "ultimately", "essentially",
+  "fundamentally", "basically", "actually", "literally", "seamlessly",
+  "effortlessly", "undeniably", "remarkably", "absolutely", "genuinely",
+  "simply", "deeply", "profoundly",
+]
+
+[triplet]
+conjunctions = ["and", "or"]
+# Items in "A, B, and C" must each be this short to count as a triplet, and the
+# last item must close the clause.
+max_item_words = 3
+# "Fast. Simple. Reliable." counts when three sentences in a row are this short.
+fragment_max_words = 3
+
+[contrastive_frame]
+# Regex patterns, Rust regex syntax. Apostrophes are normalised to ' before matching.
+patterns = [
+  '''(?i)\bnot\s+(?:just|only|merely|simply)\s+[^.;:!?]{1,80}?,?\s+but\b''',
+  '''(?i)\bnot\s+(?:a|an|the)?\s*\w+(?:\s+\w+){0,3},\s*but\s+(?:a|an|the)?\s*\w+''',
+  '''(?i)\bit's\s+not\s+about\b[^.;!?]{1,80}?[,.;:—–-]\s*it's\s+about\b''',
+  '''(?i)\b(?:isn't|is\s+not|aren't|are\s+not|wasn't|was\s+not)\s+(?:just\s+|only\s+|merely\s+|simply\s+)?[^.;!?\n]{1,60}?[.;:—–]\s*(?:it|this|that|they)(?:'s|'re|\s+is|\s+are|\s+was)\b''',
+  '''(?i)\bless\s+about\b[^.;!?]{1,60}?\band\s+more\s+about\b''',
+  '''(?i)\bmore\s+than\s+just\b''',
+]
+
+[rhetorical_question_header]
+# A paragraph that opens with a question this short, then answers it, is marked.
+max_words = 6
+
+[sentence_length_uniformity]
+min_sentences = 4
+# Coefficient of variation of sentence word counts below this marks the paragraph.
+max_cv = 0.25
+
+[paragraph_length_uniformity]
+min_paragraphs = 4
+min_words = 15
+max_cv = 0.15
+
+[bullet_uniformity]
+min_items = 3
+# Items of near-identical length (word-count variation below this) are marked.
+max_cv = 0.12
+min_words = 5
+
+[emdash_density]
+# Dashes per 100 words at or above this mark every dash in the document.
+per_100_words = 0.5
+
+[sycophantic_opener]
+patterns = [
+  '''(?i)^(?:great|excellent|good|fantastic|wonderful|what\s+a\s+(?:great|fantastic|wonderful|good))\s+(?:question|point|idea)\b''',
+  '''(?i)^(?:certainly|absolutely|of\s+course|sure|definitely)\s*[!.,]''',
+  '''(?i)^i'd\s+be\s+(?:happy|glad|delighted)\s+to\b''',
+  '''(?i)^(?:you're|you\s+are)\s+(?:absolutely|completely|totally|so)\s+right\b''',
+  '''(?i)^(?:happy|glad)\s+to\s+help\b''',
+  '''(?i)^thanks?\s+(?:you\s+)?for\s+(?:asking|sharing|the\s+question|raising)\b''',
+  '''(?i)^that's\s+(?:a\s+)?(?:great|excellent|fantastic|wonderful|really\s+good)\s+(?:question|point|idea|observation)\b''',
+]
+
+[chatbot_closer]
+patterns = [
+  '''(?i)\b(?:i\s+)?hope\s+this\s+helps\b''',
+  '''(?i)\blet\s+me\s+know\s+if\b''',
+  '''(?i)\bfeel\s+free\s+to\s+(?:ask|reach\s+out|let\s+me\s+know)\b''',
+  '''(?i)\bdon't\s+hesitate\s+to\b''',
+  '''(?i)\bhappy\s+(?:coding|writing|reading|learning)\s*!''',
+  '''(?i)\bif\s+you\s+have\s+any\s+(?:other\s+|more\s+|further\s+)?questions\b''',
+]

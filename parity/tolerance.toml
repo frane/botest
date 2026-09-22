@@ -1,0 +1,26 @@
+# Parity tolerances. The parity test fails when any reference logit differs by more.
+
+# Stage 1: Rust (ort) against Python (onnxruntime) on the same ONNX file.
+[placeholder]
+max_abs_logit = 1e-3
+
+# Slice 3: Candle ModernBERT (mmBERT) token classifier.
+
+# Rust f32 against PyTorch f32 (eager attention) on the same safetensors, every logit.
+[f32_vs_pytorch]
+max_abs_logit = 1e-3
+
+# Rust with Q8_0-rounded weights and f32 activations against PyTorch with the same
+# rounding (ggml rules, f16 scales). This checks that the quantised path computes
+# what Q8_0 means, independent of how sensitive the model is to it.
+[q8_weights_vs_pytorch]
+max_abs_logit = 1e-3
+
+# Rust Q8_0 (QMatMul, activations quantised per block too) against Rust f32.
+# Measured on the untrained head: logits move by up to about 5, and the same
+# rounding simulated in PyTorch moves them just as far, so the size comes from the
+# model, not the code. A logit tolerance only means something for a trained head;
+# the test enforces this bound on the genericness probability once model.toml says
+# trained = true, and reports the numbers otherwise.
+[q8_vs_f32]
+max_abs_prob = 0.05

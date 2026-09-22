@@ -1,0 +1,95 @@
+# Überrepräsentiertes Vokabular.
+#
+# Die beiden Studien, aus denen die englische Liste gesät ist, messen Englisch:
+#   Kobak et al., Science Advances 2025; Juzek & Ward, COLING 2025.
+# Diese deutsche Liste überträgt jene Befunde sinngemäß und ergänzt sie aus eigener
+# Beobachtung der Maintainer. Sie ist nicht gemessen. Ein Messlauf auf deutschen
+# Korpora ersetzt sie in einem späteren Schritt.
+
+[excess_vocab]
+strong_weight = 1.0
+weak_weight = 0.5
+sentence_threshold = 1.0
+
+strong = [
+  "eintauchen eintaucht eintauchte eingetaucht",
+  "unterstreicht unterstreichen unterstrich unterstrichen",
+  "vielschichtig vielschichtige vielschichtigen vielschichtiger vielschichtiges",
+  "facettenreich facettenreiche facettenreichen facettenreicher facettenreiches",
+  "nahtlos nahtlose nahtlosen nahtloser nahtloses",
+  "bahnbrechend bahnbrechende bahnbrechenden bahnbrechender bahnbrechendes",
+  "wegweisend wegweisende wegweisenden wegweisender wegweisendes",
+  "zukunftsweisend zukunftsweisende zukunftsweisenden zukunftsweisender zukunftsweisendes",
+  "ganzheitlich ganzheitliche ganzheitlichen ganzheitlicher ganzheitliches",
+  "synergie synergien",
+  "schlüsselrolle",
+  "paradigmenwechsel",
+  "zusammenspiel",
+  "unerschütterlich unerschütterliche unerschütterlichen unerschütterlicher",
+  "bemerkenswert bemerkenswerte bemerkenswerten bemerkenswerter bemerkenswertes",
+  "akribisch akribische akribischen akribischer",
+  "mosaik",
+  "leuchtturm",
+  "pulsierend pulsierende pulsierenden pulsierender pulsierendes",
+]
+
+weak = [
+  "entscheidend entscheidende entscheidenden entscheidender entscheidendes",
+  "maßgeblich maßgebliche maßgeblichen maßgeblicher maßgebliches",
+  "essenziell essenzielle essenziellen essenzieller essentiell essentielle essentiellen",
+  "unverzichtbar unverzichtbare unverzichtbaren unverzichtbarer",
+  "umfassend umfassende umfassenden umfassender umfassendes",
+  "innovativ innovative innovativen innovativer innovatives",
+  "dynamisch dynamische dynamischen dynamischer dynamisches",
+  "zudem",
+  "landschaft",
+  "herzstück",
+  "meilenstein",
+  "potenzial potential",
+  "erkenntnisse",
+  "fördern fördert förderte gefördert",
+  "optimieren optimiert optimierte",
+  "robust robuste robusten robuster",
+  "nachhaltig nachhaltige nachhaltigen nachhaltiger",
+  "spannend spannende spannenden spannender",
+  "reise",
+]
+
+weak_phrases = ["darüber hinaus", "von großer bedeutung", "eine wichtige rolle"]
+
+phrases = [
+  "spielt eine entscheidende rolle",
+  "spielt eine zentrale rolle",
+  "spielt eine wichtige rolle",
+  "spielen eine entscheidende rolle",
+  "spielen eine zentrale rolle",
+  "in der heutigen schnelllebigen",
+  "in der heutigen digitalen",
+  "in der heutigen zeit",
+  "in der heutigen welt",
+  "es ist wichtig zu beachten",
+  "es ist wichtig zu betonen",
+  "es ist erwähnenswert",
+  "es sei darauf hingewiesen",
+  "ein zeugnis für",
+  "ein beweis für",
+  "tauchen wir ein",
+  "lassen sie uns eintauchen",
+  "lass uns eintauchen",
+  "in die welt der",
+  "in die welt des",
+  "im bereich der",
+  "im bereich des",
+  "sich ständig weiterentwickelnden",
+  "sich ständig wandelnden",
+  "das volle potenzial",
+  "potenzial entfalten",
+  "ein tiefer einblick",
+  "ein tiefer tauchgang",
+  "im kern",
+  "zusammenfassend lässt sich sagen",
+  "abschließend lässt sich sagen",
+  "nicht zuletzt",
+  "den weg ebnen",
+  "ebnet den weg",
+]

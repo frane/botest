@@ -1,0 +1,94 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  # Model-backed checks: parity against the committed reference, then the README gate.
+  model:
+    runs-on: ubuntu-latest
+    env:
+      BLOAT_CLEARING_MODEL_DIR: ${{ github.workspace }}/.model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: .model
+          key: model-${{ hashFiles('crates/bloat-clearing/models/placeholder.toml') }}
+      - run: cargo build --release -p bloat-clearing
+      - run: ./target/release/bloat-clearing model fetch
+      - uses: astral-sh/setup-uv@v6
+      # Int8 kernels differ between CPU architectures, so the Python reference is
+      # rebuilt on the runner that runs the Rust side. The committed file is for local runs.
+      - name: reference logits from Python onnxruntime
+        run: uv run parity/make_reference.py "$BLOAT_CLEARING_MODEL_DIR" > parity/reference_placeholder.jsonl
+      - name: parity
+        run: cargo test --release -p bloat-clearing-core --test parity -- --nocapture
+        env:
+          BLOAT_CLEARING_REQUIRE_PARITY: "1"
+      - name: README passes its own gate
+        run: ./target/release/bloat-clearing gate --max 0.4 README.md
+
+  # Candle token model: export mmBERT-small with a seeded head, rebuild the PyTorch
+  # references on this runner, and require f32 and Q8_0-weight parity.
+  candle-parity:
+    runs-on: ubuntu-latest
+    env:
+      BLOAT_CLEARING_CANDLE_DIR: ${{ github.workspace }}/.mmbert
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+      - name: export mmBERT-small with an untrained head
+        working-directory: training
+        run: uv run python -m bloat_clearing_training.export --out "$BLOAT_CLEARING_CANDLE_DIR"
+      - name: PyTorch references
+        working-directory: training
+        run: |
+          uv run python ../parity/make_reference_f32.py "$BLOAT_CLEARING_CANDLE_DIR" > ../parity/reference_f32.jsonl
+          uv run python ../parity/make_reference_q8w.py "$BLOAT_CLEARING_CANDLE_DIR" > ../parity/reference_q8w.jsonl
+      - name: parity
+        run: cargo test --release -p bloat-clearing-core --test parity candle -- --nocapture
+        env:
+          BLOAT_CLEARING_REQUIRE_CANDLE_PARITY: "1"
+      - name: training label tests
+        working-directory: training
+        run: uv run --with pytest pytest -q tests

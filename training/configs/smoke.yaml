@@ -1,0 +1,12 @@
+# Local smoke run: a few thousand rows, trains mmBERT-small on a laptop in minutes.
+# It checks the pipeline end to end. Its metrics say nothing about the real model.
+out: runs/smoke/data
+seed: 0
+sources:
+  - {name: hc3, limit: 1200}
+  - {name: raid, limit: 1200}
+  - {name: mage, limit: 800}
+  - {name: eurlex_en, limit: 300}
+  - {name: eurlex_de, limit: 300}
+  - {name: wiki_de, limit: 300}
+  - {name: fixtures, limit: 1000, split: test}

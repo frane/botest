@@ -1,0 +1,7 @@
+/target
+*.part
+__pycache__/
+.venv/
+/training/runs/
+/training/.venv/
+/eval/preference/ratings/

@@ -1,0 +1,77 @@
+[hedging]
+per_100_words = 4.0
+min_hits = 3
+words = [
+  "möglicherweise", "vielleicht", "eventuell", "womöglich", "gewissermaßen",
+  "tendenziell", "wohl", "eher", "durchaus", "gegebenenfalls", "vermutlich",
+  "anscheinend", "scheinbar", "häufig", "oft", "meist", "meistens", "könnte",
+  "könnten", "dürfte", "dürften", "weitgehend", "grundsätzlich",
+]
+phrases = [
+  "in gewisser weise", "in gewissem maße", "in gewissem umfang", "unter umständen",
+  "es scheint", "man könnte argumentieren", "man könnte sagen", "in der regel",
+  "in vielerlei hinsicht", "bis zu einem gewissen grad", "mehr oder weniger",
+  "im großen und ganzen",
+]
+
+[filler_adverb]
+words = [
+  "wirklich", "unglaublich", "letztlich", "letztendlich", "eigentlich",
+  "tatsächlich", "definitiv", "absolut", "zweifellos", "zweifelsohne",
+  "schlichtweg", "regelrecht", "wahrhaft", "wahrlich", "zutiefst",
+]
+
+[triplet]
+conjunctions = ["und", "oder", "sowie"]
+max_item_words = 3
+fragment_max_words = 3
+
+[contrastive_frame]
+patterns = [
+  '''(?i)\bnicht\s+(?:nur|bloß|einfach|lediglich|allein)\s+[^.;:!?]{1,80}?,\s*sondern\b''',
+  '''(?i)\bnicht\s+(?:ein|eine|einen|der|die|das)?\s*\w+(?:\s+\w+){0,3},\s*sondern\s+\w+''',
+  '''(?i)\bes\s+geht\s+nicht\s+(?:nur\s+)?(?:um|darum)\b[^.;!?]{1,80}?[,.;:—–-]\s*(?:es\s+geht|sondern)\b''',
+  '''(?i)\bweniger\s+[^.;!?]{1,40}?\s+als\s+(?:vielmehr|viel\s+mehr)\b''',
+  '''(?i)\b(?:ist|sind|war)\s+(?:nicht|kein|keine|keinen)\s+(?:nur\s+|bloß\s+|einfach\s+)?[^.;!?\n]{1,50}?[.;:—–]\s*(?:es|das|sie|er)\s+(?:ist|sind|war)\b''',
+  '''(?i)\bmehr\s+als\s+nur\b''',
+]
+
+[rhetorical_question_header]
+max_words = 6
+
+[sentence_length_uniformity]
+min_sentences = 4
+max_cv = 0.25
+
+[paragraph_length_uniformity]
+min_paragraphs = 4
+min_words = 15
+max_cv = 0.15
+
+[bullet_uniformity]
+min_items = 3
+max_cv = 0.12
+min_words = 5
+
+[emdash_density]
+per_100_words = 0.5
+
+[sycophantic_opener]
+patterns = [
+  '''(?i)^(?:gute|tolle|ausgezeichnete|spannende|sehr\s+gute|interessante)\s+frage\b''',
+  '''(?i)^(?:sehr\s+gerne|gerne|gern|natürlich|selbstverständlich|absolut|klar|sicher)\s*[!.,]''',
+  '''(?i)^(?:du\s+hast|sie\s+haben)\s+(?:völlig|absolut|vollkommen|ganz)\s+recht\b''',
+  '''(?i)^danke\s+für\s+(?:deine|ihre|die)\s+(?:frage|nachricht)\b''',
+  '''(?i)^ich\s+helfe\s+(?:dir|ihnen)\s+gerne?\b''',
+  '''(?i)^(?:das\s+ist\s+)?(?:eine\s+)?(?:sehr\s+)?(?:gute|tolle|spannende)\s+(?:frage|idee|beobachtung)\b''',
+]
+
+[chatbot_closer]
+patterns = [
+  '''(?i)\bich\s+hoffe,?\s+(?:das|dies)\s+hilft\b''',
+  '''(?i)\b(?:lass|lassen\s+sie)\s+(?:mich|es\s+mich)\s+wissen\b''',
+  '''(?i)\bmelde\s+dich\s+gerne?\b''',
+  '''(?i)\bwenn\s+(?:du|sie)\s+(?:weitere|noch)\s+fragen\s+(?:hast|haben)\b''',
+  '''(?i)\bzöger(?:e|n\s+sie)\s+nicht\b''',
+  '''(?i)\bviel\s+erfolg\s+(?:bei|mit)\b[^.!?]{0,40}!''',
+]

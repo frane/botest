@@ -1,0 +1,28 @@
+[package]
+name = "bloat-clearing-core"
+description = "Scoring core for bloat-clearing: scorer trait, aggregation, calibration, fusion."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["onnx", "candle"]
+onnx = ["dep:ort", "dep:tokenizers"]
+candle = ["dep:candle-core", "dep:candle-nn", "dep:tokenizers"]
+metal = ["candle", "candle-core/metal", "candle-nn/metal"]
+accelerate = ["candle", "candle-core/accelerate", "candle-nn/accelerate"]
+
+[dependencies]
+bloat-clearing-features.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+ort = { workspace = true, optional = true }
+tokenizers = { workspace = true, optional = true }
+candle-core = { workspace = true, optional = true }
+candle-nn = { workspace = true, optional = true }
+strsim.workspace = true
+unicode-segmentation.workspace = true

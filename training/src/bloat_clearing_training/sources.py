@@ -1,0 +1,335 @@
+"""Data sources, normalised to one record shape.
+
+Every loader yields dicts with:
+
+    id        stable id, unique across sources
+    group     leakage group: records sharing a group always land in the same split
+    lang      "en" or "de"
+    label     "human", "ai" or "polished"
+    domain    coarse domain ("legal", "expository", "essay", "news", "qa", ...)
+    source    dataset name and subset
+    model     generator for "ai" and "polished" rows, "" for human
+    text      the text scored
+    human_text  for "polished" rows: the human original the text was revised from
+
+Loaders stream and stop at `limit`, so a smoke run never downloads a full corpus.
+Each source also declares how it was dated, because the human side is meant to
+predate 2022 and not every public set guarantees that.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterator
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    licence: str
+    human_dating: str
+    load: Callable[[int, int], Iterator[dict]]
+
+
+def _sid(*parts: str) -> str:
+    return hashlib.sha1("\x1f".join(parts).encode()).hexdigest()[:16]
+
+
+def _clean(t: str) -> str:
+    return " ".join(t.split())
+
+
+def _ok(t: str, lo: int = 40, hi: int = 1200) -> bool:
+    n = len(t.split())
+    return lo <= n <= hi
+
+
+def _parquet(dataset: str, config: str, split: str, seed: int, buffer: int = 10_000):
+    """Stream a dataset from the Hub's parquet conversion branch. Several of the named
+    sets still ship loading scripts, which current `datasets` refuses to run."""
+    import urllib.request
+
+    from datasets import load_dataset
+
+    # Large sets are converted only in part, under "partial-<split>".
+    tree = f"https://huggingface.co/api/datasets/{dataset}/tree/refs%2Fconvert%2Fparquet/{config}"
+    dirs = [e["path"].split("/")[-1] for e in json.loads(urllib.request.urlopen(tree, timeout=60).read())]
+    sub = split if split in dirs else f"partial-{split}"
+    ds = load_dataset(
+        dataset,
+        revision="refs/convert/parquet",
+        data_files={"train": f"{config}/{sub}/*.parquet"},
+        split="train",
+        streaming=True,
+    )
+    return ds.shuffle(seed=seed, buffer_size=buffer)
+
+
+# --- public detection sets -------------------------------------------------------
+
+
+def raid(limit: int, seed: int, attacks: tuple[str, ...] = ("none",)) -> Iterator[dict]:
+    """RAID (liamdugan/raid, MIT): 11 generators, 8 domains, adversarial variants."""
+    ds = _parquet("liamdugan/raid", "raid", "train", seed, 20_000)
+    n = 0
+    for r in ds:
+        if r["attack"] not in attacks:
+            continue
+        text = _clean(r["generation"] or "")
+        if not _ok(text):
+            continue
+        human = r["model"] == "human"
+        yield {
+            "id": "raid-" + r["id"],
+            "group": "raid-" + (r["source_id"] or r["id"]),
+            "lang": "en",
+            "label": "human" if human else "ai",
+            "domain": r["domain"],
+            "source": f"raid/{r['domain']}" + ("" if r["attack"] == "none" else f"/{r['attack']}"),
+            "model": "" if human else r["model"],
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def mage(limit: int, seed: int) -> Iterator[dict]:
+    """MAGE (yaful/MAGE, Apache-2.0). label 1 is human, 0 is machine."""
+    ds = _parquet("yaful/MAGE", "default", "train", seed, 20_000)
+    n = 0
+    for r in ds:
+        text = _clean(r["text"])
+        if not _ok(text):
+            continue
+        human = str(r["label"]) == "1"
+        src = r["src"]
+        yield {
+            "id": "mage-" + _sid(src, text[:200]),
+            "group": "mage-" + _sid(src, text[:200]),
+            "lang": "en",
+            "label": "human" if human else "ai",
+            "domain": src.split("_")[0],
+            "source": f"mage/{src}",
+            "model": "" if human else src.split("_", 1)[-1],
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def hc3(limit: int, seed: int) -> Iterator[dict]:
+    """HC3 (Hello-SimpleAI/HC3, CC-BY-SA-4.0): human and ChatGPT answers to the same question."""
+    ds = _parquet("Hello-SimpleAI/HC3", "all", "train", seed)
+    n = 0
+    for r in ds:
+        group = "hc3-" + _sid(r["source"], r["question"])
+        for label, answers in (("human", r["human_answers"]), ("ai", r["chatgpt_answers"])):
+            for i, a in enumerate(answers[:1]):
+                text = _clean(a)
+                if not _ok(text, 30):
+                    continue
+                yield {
+                    "id": f"{group}-{label}-{i}",
+                    "group": group,
+                    "lang": "en",
+                    "label": label,
+                    "domain": "qa",
+                    "source": f"hc3/{r['source']}",
+                    "model": "" if label == "human" else "chatgpt-2022-12",
+                    "text": text,
+                }
+                n += 1
+        if n >= limit:
+            return
+
+
+# --- formulaic human text: first-class hard negatives ---------------------------------
+
+
+def eurlex(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """EU legislation (MultiEURLEX, CC-BY-SA-4.0, acts up to 2019), via its parquet
+    mirror Muennighoff/multi_eurlex. Legal hard negatives, en and de."""
+    ds = _parquet("Muennighoff/multi_eurlex", lang, "train", seed, 5_000)
+    n = 0
+    for r in ds:
+        paras = [p for p in (_clean(x) for x in r["text"].split("\n")) if _ok(p, 40, 300)]
+        for i, p in enumerate(paras[:3]):
+            yield {
+                "id": f"eurlex-{lang}-{r['celex_id']}-{i}",
+                "group": f"eurlex-{r['celex_id']}",
+                "lang": lang,
+                "label": "human",
+                "domain": "legal",
+                "source": "multi_eurlex",
+                "model": "",
+                "text": p,
+            }
+            n += 1
+        if n >= limit:
+            return
+
+
+def federal_register(limit: int, seed: int) -> Iterator[dict]:
+    """Federal Register rule abstracts 2010-2021 (US government works, public domain). Legal hard negatives."""
+    import urllib.request
+
+    rng = random.Random(seed)
+    months = [(y, m) for y in range(2010, 2022) for m in range(1, 13)]
+    rng.shuffle(months)
+    n = 0
+    for y, m in months:
+        url = (
+            "https://www.federalregister.gov/api/v1/documents.json?per_page=100&order=oldest"
+            f"&conditions%5Bpublication_date%5D%5Bgte%5D={y}-{m:02d}-01"
+            f"&conditions%5Bpublication_date%5D%5Blte%5D={y}-{m:02d}-28"
+            "&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE&conditions%5Btype%5D%5B%5D=NOTICE"
+            "&fields%5B%5D=abstract&fields%5B%5D=document_number"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "bloat-clearing training"})
+        rows = json.loads(urllib.request.urlopen(req, timeout=60).read())["results"]
+        for r in rows:
+            text = _clean(r.get("abstract") or "")
+            if not _ok(text, 40, 400):
+                continue
+            yield {
+                "id": "fr-" + r["document_number"],
+                "group": "fr-" + r["document_number"],
+                "lang": "en",
+                "label": "human",
+                "domain": "legal",
+                "source": "federal_register",
+                "model": "",
+                "text": text,
+            }
+            n += 1
+            if n >= limit:
+                return
+
+
+def wikipedia_2021(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Expository hard negatives. Uses the pre-2022 human side of MAGE's Wikipedia
+    subsets for English; for German, lead paragraphs of the 2023-11-01 snapshot,
+    which mostly predate 2022 but are not guaranteed to."""
+    from datasets import load_dataset
+
+    if lang == "en":
+        n = 0
+        for r in mage(limit * 20, seed):
+            if r["label"] == "human" and r["source"].startswith("mage/wiki"):
+                r = {**r, "domain": "expository"}
+                yield r
+                n += 1
+                if n >= limit:
+                    return
+        return
+    ds = load_dataset("wikimedia/wikipedia", "20231101.de", split="train", streaming=True).shuffle(seed=seed, buffer_size=5_000)
+    n = 0
+    for r in ds:
+        paras = [p for p in (_clean(x) for x in r["text"].split("\n")) if _ok(p, 40, 250)]
+        if not paras:
+            continue
+        yield {
+            "id": f"wiki-de-{r['id']}",
+            "group": f"wiki-de-{r['id']}",
+            "lang": "de",
+            "label": "human",
+            "domain": "expository",
+            "source": "wikipedia/20231101.de lead",
+            "model": "",
+            "text": paras[0],
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+# --- this repository -------------------------------------------------------------------
+
+
+def fixtures(limit: int, seed: int) -> Iterator[dict]:
+    """The repository fixtures, including the polished pairs. Small; mainly for smoke runs."""
+    fx = REPO / "fixtures"
+    n = 0
+    for sub, label in (("human", "human"), ("llm", "ai")):
+        for lang in ("en", "de"):
+            p = fx / sub / f"{lang}.jsonl"
+            for line in p.read_text().splitlines() if p.exists() else []:
+                r = json.loads(line)
+                yield {
+                    "id": "fx-" + r["id"],
+                    "group": "fx-" + r["id"],
+                    "lang": r["lang"],
+                    "label": label,
+                    "domain": r["domain"],
+                    "source": "fixtures/" + sub,
+                    "model": r.get("model", ""),
+                    "text": r["text"],
+                }
+                n += 1
+    pairs = fx / "polished" / "pairs.jsonl"
+    for line in pairs.read_text().splitlines() if pairs.exists() else []:
+        r = json.loads(line)
+        yield {
+            "id": f"fx-{r['id']}-{r['pass']}",
+            "group": "fx-" + r["id"],
+            "lang": r["lang"],
+            "label": "polished",
+            "domain": "polished",
+            "source": f"fixtures/polished/{r['pass']}",
+            "model": r["polish_model"],
+            "text": r["polished"],
+            "human_text": r["human"],
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def jsonl(path: str) -> Callable[[int, int], Iterator[dict]]:
+    """Records already in the normalised shape, such as the output of gen.py or mine.py."""
+
+    def load(limit: int, seed: int) -> Iterator[dict]:
+        for i, line in enumerate(Path(path).read_text().splitlines()):
+            if i >= limit:
+                return
+            yield json.loads(line)
+
+    return load
+
+
+SOURCES: dict[str, Source] = {
+    "raid": Source("raid", "MIT", "human side mixes pre- and post-2022 text (for example 2023 abstracts)", raid),
+    "raid_adversarial": Source(
+        "raid_adversarial",
+        "MIT",
+        "as raid",
+        lambda limit, seed: raid(limit, seed, attacks=("paraphrase", "synonym", "homoglyph", "whitespace", "article_deletion")),
+    ),
+    "mage": Source("mage", "Apache-2.0", "human side collected before 2023 from pre-existing corpora", mage),
+    "hc3": Source("hc3", "CC-BY-SA-4.0", "human answers predate ChatGPT; collected December 2022", hc3),
+    "eurlex_en": Source("eurlex_en", "CC-BY-SA-4.0", "EU acts up to 2019", lambda l, s: eurlex(l, s, "en")),
+    "eurlex_de": Source("eurlex_de", "CC-BY-SA-4.0", "EU acts up to 2019", lambda l, s: eurlex(l, s, "de")),
+    "federal_register": Source("federal_register", "public domain", "2010 to 2021 by publication date", federal_register),
+    "wiki_en": Source("wiki_en", "CC-BY-SA", "MAGE's pre-2023 Wikipedia human side", lambda l, s: wikipedia_2021(l, s, "en")),
+    "wiki_de": Source(
+        "wiki_de",
+        "CC-BY-SA",
+        "2023-11 snapshot: lead paragraphs, which mostly predate 2022 but are not guaranteed to",
+        lambda l, s: wikipedia_2021(l, s, "de"),
+    ),
+    "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
+}
+
+
+def split_of(group: str, val: float = 0.1, test: float = 0.1) -> str:
+    """Deterministic split by leakage group."""
+    h = int(hashlib.sha1(group.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return "test" if h < test else "val" if h < test + val else "train"
