@@ -9,6 +9,10 @@ Modes:
     fresh    answers to a prompt file, one per line
 
 Backends:
+    cli         local agent CLIs in print mode (agy, claude, codex), one process per
+                job. Closed frontier models, paid by the local subscriptions rather
+                than per token, so no USD cap applies. Models are given as
+                "<cli>:<model>", for example "agy:gemini-3.1-pro-high,claude:opus".
     hf          2026 open-weights models through the Hugging Face inference router,
                 billed to the HF account; uses the local HF token
     vllm        open models on a rented GPU (pip install '.[gen]' on that box)
@@ -213,6 +217,81 @@ def run_api(jobs, models, args, out, backend: str) -> None:
     )
 
 
+CLI_ARGS = {
+    "agy": lambda model, prompt: ["agy", "--model", model, f"-p={prompt}"],
+    "claude": lambda model, prompt: ["claude", "-p", "--model", model, prompt],
+    "codex": lambda model, prompt: ["codex", "exec", "--skip-git-repo-check", "-m", model, prompt],
+}
+PREAMBLE = __import__("re").compile(r"^(here('s| is)|hier ist|sure[,.]|certainly[,.]|below is|the following)\b.*[:：]\s*$", __import__("re").I)
+CODEX_NOISE = __import__("re").compile(r"^(\[|--------|user\b|thinking\b|codex\b|tokens used|reasoning|session id|hook:|workdir|model:|provider:|approval:|sandbox:)", __import__("re").I)
+
+
+def run_cli(jobs, models, args, out) -> None:
+    """Local agent CLIs in print mode. No token billing, so the limit is wall time."""
+    import subprocess
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    for m in models:
+        if ":" not in m or m.split(":", 1)[0] not in CLI_ARGS:
+            sys.exit(f"cli models are '<cli>:<model>', got {m!r}; known CLIs: {', '.join(CLI_ARGS)}")
+    lock = threading.Lock()
+    state = {"done": 0, "failed": 0}
+    have = set()
+    if Path(out.name).exists():
+        for line in Path(out.name).read_text().splitlines():
+            try:
+                have.add(json.loads(line)["id"])
+            except (ValueError, KeyError):
+                pass
+
+    def clean(cli: str, text: str) -> str:
+        if cli == "codex":
+            # codex exec prints a session header and progress lines around the answer.
+            text = "\n".join(l for l in text.splitlines() if not CODEX_NOISE.match(l.strip()))
+        text = THINK.sub("", text).strip()
+        # Some CLIs announce the answer before giving it.
+        lines = text.splitlines()
+        while lines and (PREAMBLE.match(lines[0].strip()) or not lines[0].strip()):
+            lines.pop(0)
+        return "\n".join(lines).strip()
+
+    def one(i: int, job: dict):
+        spec = models[i % len(models)]
+        cli, model = spec.split(":", 1)
+        rid = "gen-" + args.mode + "-" + hashlib.sha1(f"{spec}\x1f{job['prompt']}".encode()).hexdigest()[:16]
+        if rid in have:
+            return
+        try:
+            r = subprocess.run(CLI_ARGS[cli](model, job["prompt"]), capture_output=True, text=True, timeout=args.cli_timeout)
+        except subprocess.TimeoutExpired:
+            with lock:
+                state["failed"] += 1
+            return
+        text = clean(cli, r.stdout)
+        if r.returncode != 0 or not text or len(text.split()) < 20 or LEAK.match(text):
+            with lock:
+                state["failed"] += 1
+                if state["failed"] <= 3 and r.returncode != 0:
+                    print(f"{spec}: {(r.stderr or r.stdout)[:200]}", file=sys.stderr)
+            return
+        rec = record(job, spec, text, args.mode)
+        rec["id"] = rid
+        with lock:
+            out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            out.flush()
+            state["done"] += 1
+
+    todo = [(i, j) for i, j in enumerate(jobs)]
+    with ThreadPoolExecutor(args.workers) as ex:
+        futures = [ex.submit(one, i, j) for i, j in todo]
+        for k, f in enumerate(as_completed(futures), 1):
+            f.result()
+            if k % 50 == 0:
+                print(f"{k}/{len(jobs)} jobs, {state['done']} kept, {state['failed']} failed", file=sys.stderr)
+    print(f"done: {state['done']} kept, {state['failed']} failed", file=sys.stderr)
+
+
 def run_vllm(jobs, models, args, out) -> None:
     from vllm import LLM, SamplingParams
 
@@ -230,7 +309,8 @@ def run_vllm(jobs, models, args, out) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["mirror", "polish", "fresh"], required=True)
-    ap.add_argument("--backend", choices=["hf", "vllm", "openrouter"], required=True)
+    ap.add_argument("--backend", choices=["cli", "hf", "vllm", "openrouter"], required=True)
+    ap.add_argument("--cli-timeout", type=int, default=300, help="seconds per CLI call")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=1500)
     ap.add_argument("--models", required=True, help="comma-separated; jobs are spread round-robin")
@@ -258,7 +338,9 @@ def main() -> None:
         return
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a") as out:
-        if args.backend == "vllm":
+        if args.backend == "cli":
+            run_cli(jobs, models, args, out)
+        elif args.backend == "vllm":
             run_vllm(jobs, models, args, out)
         else:
             run_api(jobs, models, args, out, args.backend)

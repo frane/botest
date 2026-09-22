@@ -33,3 +33,7 @@ sources:
   - {name: runs/v1/gen/literary_de.jsonl, limit: 20000, optional: true, licence: own, dating: generated 2026}
   - {name: runs/v1/gen/literary_polished_en.jsonl, limit: 20000, optional: true, licence: own, dating: human side as its source}
   - {name: runs/v1/gen/literary_polished_de.jsonl, limit: 20000, optional: true, licence: own, dating: human side as its source}
+  - {name: runs/v1/gen/frontier_codex_en.jsonl, limit: 20000, optional: true, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/frontier_codex_de.jsonl, limit: 20000, optional: true, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/polished_codex_en.jsonl, limit: 20000, optional: true, licence: own, dating: human side as its source}
+  - {name: runs/v1/gen/polished_codex_de.jsonl, limit: 20000, optional: true, licence: own, dating: human side as its source}
