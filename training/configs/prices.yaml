@@ -9,3 +9,23 @@ openrouter:
   qwen/qwen3.8-max-0902: {in: 2.0, out: 6.0}
   deepseek/deepseek-v4-pro-0813: {in: 0.624, out: 2.88}
   meta-llama/llama-4-maverick: {in: 0.1875, out: 0.6525}
+# Hugging Face inference router (router.huggingface.co): newest release per model family,
+# cheapest live provider, read 2026-09-22. gen.py pins that provider so the price holds.
+# `extra` is sent as request fields: the per-model switch that keeps reasoning
+# models from spending the token budget on thinking (probed 2026-09-22).
+# Nemotron-3-Ultra is left out: its only provider refuses pay-as-you-go billing.
+hf:
+  deepseek-ai/DeepSeek-V4.1-Flash: {in: 0.2, out: 0.6, provider: deepinfra}
+  zai-org/GLM-5.3: {in: 1.2, out: 4, provider: deepinfra, extra: {reasoning_effort: low}}
+  Qwen/Qwen3.8-2.4T-A95B: {in: 2, out: 6.0, provider: deepinfra, extra: {reasoning_effort: none}}
+  moonshotai/Kimi-K3: {in: 2.85, out: 14.25, provider: deepinfra, extra: {reasoning_effort: none}}
+  tencent/Hy4-preview: {in: 0.834, out: 2.501, provider: novita, extra: {chat_template_kwargs: {enable_thinking: false}}}
+  meta-models/Muse-Glimmer-30B: {in: 0.3, out: 1.2, provider: deepinfra, extra: {chat_template_kwargs: {enable_thinking: false}}}
+  ibm-granite/granite-4.2-30b: {in: 0.16, out: 0.65, provider: deepinfra, extra: {reasoning_effort: none}}
+  thinkingmachines/Inkling: {in: 1, out: 4.05, provider: together, extra: {reasoning_effort: none}}
+  swiss-ai/Apertus-v1.5-70B: {in: 0.82, out: 2.92, provider: publicai}
+  MiniMaxAI/MiniMax-M3: {in: 0.3, out: 1.2, provider: novita}
+  google/gemma-4-31B-it: {in: 0.13, out: 0.38, provider: deepinfra}
+  inclusionAI/Ling-3.0-flash: {in: 0.06, out: 0.18, provider: novita, extra: {reasoning_effort: none}}
+  stepfun-ai/Step-3.7-Flash: {in: 0.2, out: 1.15, provider: deepinfra, extra: {reasoning_effort: low}}
+  XiaomiMiMo/MiMo-V2.5-Pro: {in: 0.522, out: 1.044, provider: novita}

@@ -9,8 +9,10 @@ Modes:
     fresh    answers to a prompt file, one per line
 
 Backends:
+    hf          2026 open-weights models through the Hugging Face inference router,
+                billed to the HF account; uses the local HF token
     vllm        open models on a rented GPU (pip install '.[gen]' on that box)
-    openrouter  a small frontier sample; needs OPENROUTER_API_KEY
+    openrouter  a small frontier sample of closed models; needs OPENROUTER_API_KEY
 
 Every run prints an estimate first and stops at --max-usd, counted from the token
 usage the backend reports and the prices in configs/prices.yaml.
@@ -105,29 +107,86 @@ def record(job: dict, model: str, text: str, mode: str) -> dict:
     return r
 
 
-def run_openrouter(jobs, models, args, out) -> None:
+THINK = __import__("re").compile(r"<think>.*?</think>", __import__("re").S)
+LEAK = __import__("re").compile(r"^(the user|user wants|we need to|okay,|ok,|let me|i need to|der nutzer|der benutzer)", __import__("re").I)
+
+
+def run_api(jobs, models, args, out, backend: str) -> None:
+    """OpenAI-compatible APIs, with parallel requests and a hard spending cap."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     from openai import OpenAI
 
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        sys.exit("OPENROUTER_API_KEY is not set")
-    client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=key)
-    table = prices().get("openrouter", {})
-    spent = 0.0
-    for i, job in enumerate(jobs):
+    if backend == "openrouter":
+        key = os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            sys.exit("OPENROUTER_API_KEY is not set")
+        client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=key)
+    else:
+        from huggingface_hub import get_token
+
+        key = os.environ.get("HF_TOKEN") or get_token()
+        if not key:
+            sys.exit("no Hugging Face token; run `hf auth login`")
+        client = OpenAI(base_url="https://router.huggingface.co/v1", api_key=key)
+    table = prices().get(backend, {})
+    for m in models:
+        if m not in table:
+            sys.exit(f"no price for {m} under {backend} in configs/prices.yaml; add it before spending")
+    lock = threading.Lock()
+    state = {"spent": 0.0, "done": 0, "failed": 0, "stop": False}
+
+    def one(i: int, job: dict):
         model = models[i % len(models)]
-        price = table.get(model)
-        if price is None:
-            sys.exit(f"no price for {model} in configs/prices.yaml; add it before spending")
-        resp = client.chat.completions.create(model=model, messages=[{"role": "user", "content": job["prompt"]}], temperature=args.temperature)
+        if state["stop"]:
+            return None
+        price = table[model]
+        name = f"{model}:{price['provider']}" if backend == "hf" and price.get("provider") else model
+        for attempt in range(3):
+            try:
+                resp = client.chat.completions.create(
+                    model=name,
+                    messages=[{"role": "user", "content": job["prompt"]}],
+                    temperature=args.temperature,
+                    max_tokens=args.max_tokens,
+                    timeout=180,
+                    extra_body=price.get("extra") or None,
+                )
+                break
+            except Exception as e:  # noqa: BLE001 - network and provider errors are retried, then counted
+                if attempt == 2:
+                    with lock:
+                        state["failed"] += 1
+                    print(f"failed {model}: {e}", file=sys.stderr)
+                    return None
         u = resp.usage
-        spent += (u.prompt_tokens * price["in"] + u.completion_tokens * price["out"]) / 1e6
-        out.write(json.dumps(record(job, model, resp.choices[0].message.content, args.mode), ensure_ascii=False) + "\n")
-        out.flush()
-        if spent >= args.max_usd:
-            print(f"stopped at ${spent:.2f} after {i + 1} jobs (cap {args.max_usd})", file=sys.stderr)
-            return
-    print(f"done: {len(jobs)} jobs, ${spent:.2f}", file=sys.stderr)
+        cost = ((u.prompt_tokens if u else 0) * price["in"] + (u.completion_tokens if u else 0) * price["out"]) / 1e6
+        choice = resp.choices[0]
+        text = THINK.sub("", choice.message.content or "").strip()
+        # Drop truncated answers and reasoning that leaked into the answer.
+        if choice.finish_reason == "length" or LEAK.match(text):
+            text = ""
+        with lock:
+            state["spent"] += cost
+            if state["spent"] >= args.max_usd:
+                state["stop"] = True
+            if text and len(text.split()) >= 20:
+                out.write(json.dumps(record(job, model, text, args.mode), ensure_ascii=False) + "\n")
+                out.flush()
+                state["done"] += 1
+        return cost
+
+    with ThreadPoolExecutor(args.workers) as ex:
+        futures = [ex.submit(one, i, j) for i, j in enumerate(jobs)]
+        for k, f in enumerate(as_completed(futures), 1):
+            f.result()
+            if k % 200 == 0:
+                print(f"{k}/{len(jobs)} jobs, {state['done']} kept, {state['failed']} failed, ${state['spent']:.2f}", file=sys.stderr)
+    print(
+        f"{'stopped at cap' if state['stop'] else 'done'}: {state['done']} kept, {state['failed']} failed, ${state['spent']:.2f} (cap {args.max_usd})",
+        file=sys.stderr,
+    )
 
 
 def run_vllm(jobs, models, args, out) -> None:
@@ -147,7 +206,9 @@ def run_vllm(jobs, models, args, out) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["mirror", "polish", "fresh"], required=True)
-    ap.add_argument("--backend", choices=["vllm", "openrouter"], required=True)
+    ap.add_argument("--backend", choices=["hf", "vllm", "openrouter"], required=True)
+    ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--max-tokens", type=int, default=1500)
     ap.add_argument("--models", required=True, help="comma-separated; jobs are spread round-robin")
     ap.add_argument("--input", required=True)
     ap.add_argument("--lang", choices=["en", "de"], required=True)
@@ -164,15 +225,18 @@ def main() -> None:
     in_tok = sum(len(j["prompt"]) for j in jobs) / 4
     out_tok = sum(len(j["src"]["text"]) / 4 if j["src"] else 400 for j in jobs)
     print(f"{len(jobs)} jobs, about {in_tok / 1e6:.2f}M input and {out_tok / 1e6:.2f}M output tokens", file=sys.stderr)
-    if args.backend == "openrouter":
-        table = prices().get("openrouter", {})
+    if args.backend in ("openrouter", "hf"):
+        table = prices().get(args.backend, {})
         est = sum((in_tok * table[m]["in"] + out_tok * table[m]["out"]) / 1e6 / len(models) for m in models if m in table)
         print(f"estimated ${est:.2f} at listed prices, cap ${args.max_usd}", file=sys.stderr)
     if args.dry_run:
         return
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "a") as out:
-        (run_openrouter if args.backend == "openrouter" else run_vllm)(jobs, models, args, out)
+        if args.backend == "vllm":
+            run_vllm(jobs, models, args, out)
+        else:
+            run_api(jobs, models, args, out, args.backend)
 
 
 if __name__ == "__main__":

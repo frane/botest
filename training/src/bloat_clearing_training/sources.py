@@ -215,15 +215,15 @@ def federal_register(limit: int, seed: int) -> Iterator[dict]:
 
 
 def wikipedia_2021(limit: int, seed: int, lang: str) -> Iterator[dict]:
-    """Expository hard negatives. Uses the pre-2022 human side of MAGE's Wikipedia
-    subsets for English; for German, lead paragraphs of the 2023-11-01 snapshot,
+    """Expository hard negatives. English: MAGE's human SQuAD passages (Wikipedia,
+    2016) and SciGen abstracts; for German, lead paragraphs of the 2023-11-01 snapshot,
     which mostly predate 2022 but are not guaranteed to."""
     from datasets import load_dataset
 
     if lang == "en":
         n = 0
         for r in mage(limit * 20, seed):
-            if r["label"] == "human" and r["source"].startswith("mage/wiki"):
+            if r["label"] == "human" and r["source"] in ("mage/squad_human", "mage/sci_gen_human"):
                 r = {**r, "domain": "expository"}
                 yield r
                 n += 1
@@ -318,7 +318,7 @@ SOURCES: dict[str, Source] = {
     "eurlex_en": Source("eurlex_en", "CC-BY-SA-4.0", "EU acts up to 2019", lambda l, s: eurlex(l, s, "en")),
     "eurlex_de": Source("eurlex_de", "CC-BY-SA-4.0", "EU acts up to 2019", lambda l, s: eurlex(l, s, "de")),
     "federal_register": Source("federal_register", "public domain", "2010 to 2021 by publication date", federal_register),
-    "wiki_en": Source("wiki_en", "CC-BY-SA", "MAGE's pre-2023 Wikipedia human side", lambda l, s: wikipedia_2021(l, s, "en")),
+    "wiki_en": Source("wiki_en", "CC-BY-SA", "SQuAD Wikipedia passages (2016) and SciGen abstracts via MAGE", lambda l, s: wikipedia_2021(l, s, "en")),
     "wiki_de": Source(
         "wiki_de",
         "CC-BY-SA",

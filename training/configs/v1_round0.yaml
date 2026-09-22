@@ -1,0 +1,26 @@
+# v1 training data, round 0: the base data plus the generated sets.
+# The v1 base data: public detection sets (secondary, per training/SMOKE.md they do
+# not teach 2026 generator style) plus human hard negatives. It is the input for
+# gen.py and never trained on alone: round 0 trains on configs/v1_round0.yaml,
+# which adds the generated sets as the primary generated-side data.
+out: runs/v1/data_round0
+seed: 0
+sources:
+  - {name: raid, limit: 30000}
+  - {name: raid_adversarial, limit: 8000}
+  - {name: mage, limit: 20000}
+  - {name: hc3, limit: 10000}
+  - {name: federal_register, limit: 15000}
+  - {name: eurlex_en, limit: 15000}
+  - {name: eurlex_de, limit: 20000}
+  - {name: wiki_en, limit: 15000}
+  - {name: wiki_de, limit: 20000}
+  - {name: fixtures, limit: 1000, split: test}
+  - {name: runs/v1/gen/open_en.jsonl, limit: 20000, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/open_de.jsonl, limit: 20000, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/open_polished_en.jsonl, limit: 10000, licence: own, dating: human side as its source}
+  - {name: runs/v1/gen/open_polished_de.jsonl, limit: 10000, licence: own, dating: human side as its source}
+  - {name: runs/v1/gen/frontier_en.jsonl, limit: 20000, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/frontier_de.jsonl, limit: 20000, licence: own, dating: generated 2026}
+  - {name: runs/v1/gen/polished_en.jsonl, limit: 20000, licence: own, dating: human side as its source}
+  - {name: runs/v1/gen/polished_de.jsonl, limit: 20000, licence: own, dating: human side as its source}

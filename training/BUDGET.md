@@ -4,7 +4,7 @@ Ceiling: 200 EUR in total. Nothing in this directory spends money unless someone
 
 ## Status
 
-Not spent. The stage 1 decision gate failed on 2026-09-22 (rerank winner preferred 5 of 13 blind pairs, first sample 8 of 13; see eval/preference/README.md). The spec says to stop before spending on a model in that case. Everything below is the plan for when Frane decides otherwise.
+Not spent. Training is approved (2026-09-22): the stage 1 gate was withdrawn, and the blind comparison moves to the end as the acceptance test. Paid compute waits for Frane to provide the OpenRouter key and the GPU box.
 
 ## Estimate
 

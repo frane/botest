@@ -14,6 +14,7 @@ dependencies = [
   "scikit-learn>=1.5",
   "tqdm>=4.66",
   "pyyaml>=6",
+  "openai>=3.17.0",
 ]
 
 [project.optional-dependencies]

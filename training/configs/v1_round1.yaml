@@ -1,14 +1,15 @@
-# v1 data plan, hard-negative round 1: the base plan plus generated gap sets and mined rounds 1..1.
-# The v1 data plan (slice 2). Existing datasets first; generated gap sets are added
-# as JSONL once gen.py has produced them on rented compute (see BUDGET.md).
-# Legal and expository human text are first-class hard negatives from the start.
-out: runs/v1/data
+# v1 training data, round 1: the base data plus the generated sets and mined hard negatives of rounds 1..1.
+# The v1 base data: public detection sets (secondary, per training/SMOKE.md they do
+# not teach 2026 generator style) plus human hard negatives. It is the input for
+# gen.py and never trained on alone: round 0 trains on configs/v1_round0.yaml,
+# which adds the generated sets as the primary generated-side data.
+out: runs/v1/data_round1
 seed: 0
 sources:
-  - {name: raid, limit: 120000}
-  - {name: raid_adversarial, limit: 30000}
-  - {name: mage, limit: 80000}
-  - {name: hc3, limit: 40000}
+  - {name: raid, limit: 30000}
+  - {name: raid_adversarial, limit: 8000}
+  - {name: mage, limit: 20000}
+  - {name: hc3, limit: 10000}
   - {name: federal_register, limit: 15000}
   - {name: eurlex_en, limit: 15000}
   - {name: eurlex_de, limit: 20000}
