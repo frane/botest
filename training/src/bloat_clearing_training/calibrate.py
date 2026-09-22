@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import random
 import re
 from pathlib import Path
 
@@ -98,11 +99,18 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--version", required=True)
     ap.add_argument("--max-len", type=int, default=512)
-    ap.add_argument("--limit", type=int, default=4000)
+    ap.add_argument("--limit", type=int, default=4000, help="validation documents in total, split evenly per language")
     ap.add_argument("--features-in-score", action="store_true", help="fuse rule hits into scores (off: rules explain spans only)")
     args = ap.parse_args()
 
-    rows = [json.loads(l) for l in (Path(args.data) / "val.jsonl").read_text().splitlines() if l.strip()][: args.limit]
+    all_rows = [json.loads(l) for l in (Path(args.data) / "val.jsonl").read_text().splitlines() if l.strip()]
+    # Sample per language, so a limit never drops a language that sits late in the file.
+    rng = random.Random(0)
+    by_lang: dict[str, list] = {}
+    for r in all_rows:
+        by_lang.setdefault(r["lang"], []).append(r)
+    per = max(1, args.limit // max(1, len(by_lang)))
+    rows = [r for v in by_lang.values() for r in (v if len(v) <= per else rng.sample(v, per))]
     recs = collect(args.ckpt, rows, args.max_len)
     langs = {}
     report = [f"# Calibration {args.version}", "", f"Fitted on {len(recs)} validation documents.", "",

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 REPO = Path(__file__).resolve().parents[3]
+UA = {"User-Agent": "bloat-clearing training"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,12 @@ class Source:
 
 def _sid(*parts: str) -> str:
     return hashlib.sha1("\x1f".join(parts).encode()).hexdigest()[:16]
+
+
+def _get(url: str) -> bytes:
+    import urllib.request
+
+    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
 
 
 def _clean(t: str) -> str:
@@ -251,6 +258,59 @@ def wikipedia_2021(limit: int, seed: int, lang: str) -> Iterator[dict]:
             return
 
 
+GUTENBERG = {
+    # Public domain by age. Ids checked on 2026-09-22.
+    "en": [849, 8092, 205, 64317, 22381, 1342, 1661, 308, 2701, 74, 76, 84, 98, 158, 345, 768, 1080, 1260, 1400, 2542,
+           2591, 2814, 3207, 4300, 5200, 6130, 11, 12, 16, 23, 43, 55, 120, 174, 219, 236, 244, 730, 996, 1232],
+    "de": [22367, 5323, 34811, 2229, 21000, 7200, 6540, 12108, 19778, 24966, 8688, 30123, 13108, 16264, 34288, 20575,
+           19244, 9515, 15768, 17140, 26073, 31402, 11292, 24329, 36531, 12904],
+}
+
+
+def gutenberg(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Literary and essayistic human prose, public domain, from Project Gutenberg.
+    Fiction is the weakest domain in the round 0 evaluation and no literary text was
+    in the training data."""
+    import urllib.error
+
+    rng = random.Random(seed)
+    ids = list(GUTENBERG[lang])
+    rng.shuffle(ids)
+    per = max(1, limit // max(1, len(ids)))
+    n = 0
+    for book in ids:
+        try:
+            raw = _get(f"https://www.gutenberg.org/cache/epub/{book}/pg{book}.txt").decode("utf-8-sig", "replace")
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+            continue
+        import re as _re
+
+        start = _re.search(r"\*\*\* ?START OF (THE|THIS) PROJECT GUTENBERG.*?\*\*\*", raw)
+        end = _re.search(r"\*\*\* ?END OF (THE|THIS) PROJECT GUTENBERG", raw)
+        body = raw[start.end() if start else 0 : end.start() if end else len(raw)]
+        paras = []
+        for block in _re.split(r"\r?\n\s*\r?\n", body):
+            text = _clean(_re.sub(r"_(.+?)_", r"\1", block))
+            quotes = sum(text.count(q) for q in ['"', "\u201c", "\u201d", "\u201e", "\u00bb", "\u00ab"])
+            if _ok(text, 50, 400) and quotes <= 4 and not text.isupper() and "[Illustration" not in text:
+                paras.append(text)
+        rng.shuffle(paras)
+        for i, text in enumerate(paras[:per]):
+            yield {
+                "id": f"pg-{lang}-{book}-{i:04d}",
+                "group": f"pg-{book}",
+                "lang": lang,
+                "label": "human",
+                "domain": "literary",
+                "source": f"gutenberg/{book}",
+                "model": "",
+                "text": text,
+            }
+            n += 1
+            if n >= limit:
+                return
+
+
 # --- this repository -------------------------------------------------------------------
 
 
@@ -325,6 +385,8 @@ SOURCES: dict[str, Source] = {
         "2023-11 snapshot: lead paragraphs, which mostly predate 2022 but are not guaranteed to",
         lambda l, s: wikipedia_2021(l, s, "de"),
     ),
+    "gutenberg_en": Source("gutenberg_en", "public domain", "books published before 1929", lambda l, s: gutenberg(l, s, "en")),
+    "gutenberg_de": Source("gutenberg_de", "public domain", "authors dead more than 70 years", lambda l, s: gutenberg(l, s, "de")),
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }
 

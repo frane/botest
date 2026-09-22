@@ -61,7 +61,7 @@ case "$PLAN" in
         --lang "$lang" --limit 1000 --max-usd 8 --out "$RUN/gen/polished_$lang.jsonl" ${DRY:+--dry-run}
     done
     if [ -n "${DRY:-}" ]; then echo "dry run: estimates above, nothing spent"; exit 0; fi
-    for f in open_en open_de open_polished_en open_polished_de frontier_en frontier_de polished_en polished_de; do
+    for f in open_en open_de open_polished_en open_polished_de; do
       [ -s "$RUN/gen/$f.jsonl" ] || { echo "missing generated set $RUN/gen/$f.jsonl; refusing to train on public sets alone"; exit 3; }
     done
     py build configs/v1_round0.yaml
@@ -73,8 +73,8 @@ case "$PLAN" in
       done
       cat "$RUN"/mine/round${round}_*.jsonl > "$RUN/mine/round$round.jsonl"
       for lang in en de; do
-        py gen --mode mirror --backend openrouter --models "$MODELS_FRONTIER" --input "$RUN/mine/round$round.jsonl" \
-          --lang "$lang" --limit 1000 --max-usd 6 --out "$RUN/gen/mirror_round${round}_$lang.jsonl"
+        py gen --mode mirror --backend hf --models "$MODELS_HF" --input "$RUN/mine/round$round.jsonl" \
+          --lang "$lang" --limit 3000 --max-usd 4 --workers 24 --out "$RUN/gen/mirror_round${round}_$lang.jsonl"
       done
       py build "configs/v1_round$round.yaml"
       train_round "r$round" "$RUN/data_round$round" --epochs 2 --batch 32 --max-len 512

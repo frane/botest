@@ -29,6 +29,10 @@ def main() -> None:
     notes = []
     for entry in cfg["sources"]:
         name, limit = entry["name"], int(entry["limit"])
+        if name.endswith(".jsonl") and entry.get("optional") and not Path(name).exists():
+            print(f"{name}: optional and absent, skipped", file=sys.stderr)
+            notes.append((name, "-", "absent in this build"))
+            continue
         if name.endswith(".jsonl"):
             load, lic, dating = jsonl(name), entry.get("licence", "see file"), entry.get("dating", "see file")
         else:

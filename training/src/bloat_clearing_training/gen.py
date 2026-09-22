@@ -73,6 +73,9 @@ def build_jobs(args) -> list[dict]:
     else:
         rows = [json.loads(l) for l in Path(args.input).read_text().splitlines() if l.strip()]
         rows = [r for r in rows if r["label"] == "human" and r["lang"] == args.lang]
+        if args.domain:
+            keep = set(args.domain.split(","))
+            rows = [r for r in rows if r["domain"] in keep]
         rng.shuffle(rows)
         for i, r in enumerate(rows[: args.limit]):
             words = len(r["text"].split())
@@ -136,6 +139,26 @@ def run_api(jobs, models, args, out, backend: str) -> None:
             sys.exit(f"no price for {m} under {backend} in configs/prices.yaml; add it before spending")
     lock = threading.Lock()
     state = {"spent": 0.0, "done": 0, "failed": 0, "stop": False}
+    # Resume: jobs whose record already sits in the output file are skipped.
+    have = set()
+    if Path(out.name).exists():
+        for line in Path(out.name).read_text().splitlines():
+            try:
+                have.add(json.loads(line)["id"])
+            except (ValueError, KeyError):
+                pass
+
+    def job_id(i: int, job: dict) -> str:
+        model = models[i % len(models)]
+        return f"gen-{args.mode}-" + hashlib.sha1(f"{model}\x1f{job['prompt']}".encode()).hexdigest()[:16]
+
+    todo = [(i, j) for i, j in enumerate(jobs) if job_id(i, j) not in have]
+    # The spend of earlier runs into the same file counts against this run's cap.
+    ledger = Path(out.name + ".spend")
+    if ledger.exists():
+        state["spent"] = float(ledger.read_text().strip() or 0)
+    if have:
+        print(f"resuming: {len(jobs) - len(todo)} of {len(jobs)} jobs already done", file=sys.stderr)
 
     def one(i: int, job: dict):
         model = models[i % len(models)]
@@ -169,6 +192,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
             text = ""
         with lock:
             state["spent"] += cost
+            ledger.write_text(f"{state['spent']:.6f}\n")
             if state["spent"] >= args.max_usd:
                 state["stop"] = True
             if text and len(text.split()) >= 20:
@@ -178,7 +202,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
         return cost
 
     with ThreadPoolExecutor(args.workers) as ex:
-        futures = [ex.submit(one, i, j) for i, j in enumerate(jobs)]
+        futures = [ex.submit(one, i, j) for i, j in todo]
         for k, f in enumerate(as_completed(futures), 1):
             f.result()
             if k % 200 == 0:
@@ -212,6 +236,7 @@ def main() -> None:
     ap.add_argument("--models", required=True, help="comma-separated; jobs are spread round-robin")
     ap.add_argument("--input", required=True)
     ap.add_argument("--lang", choices=["en", "de"], required=True)
+    ap.add_argument("--domain", default=None, help="comma-separated domains to draw from, for targeted rounds")
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--max-usd", type=float, default=10.0)
     ap.add_argument("--temperature", type=float, default=0.8)

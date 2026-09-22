@@ -4,25 +4,25 @@ Ceiling: 200 EUR in total. Nothing in this directory spends money unless someone
 
 ## Status
 
-Not spent. Training is approved (2026-09-22): the stage 1 gate was withdrawn, and the blind comparison moves to the end as the acceptance test. Paid compute waits for Frane to provide the OpenRouter key and the GPU box.
+Training is approved (2026-09-22). The stage 1 gate was withdrawn; the blind comparison moves to the end as the acceptance test. Frane authorised Hugging Face compute: HF Jobs is the GPU box and the HF inference router supplies the 2026 open-weights generators. The closed-model sample waits for an OpenRouter key.
 
 ## Estimate
 
-Estimates, not quotes. GPU prices move, so check them at rental time. OpenRouter prices come from `configs/prices.yaml`, read on 2026-09-22.
+Estimates, not quotes. Prices come from `configs/prices.yaml` (read 2026-09-22) and the HF Jobs hardware list.
 
-| item | basis | estimate |
-|---|---|---|
-| open-model gap generation (vLLM) | 46k jobs across 5 open models, about 2 H100 hours as the spec plans; spot H100 assumed at 2 to 3 USD per hour | 4 to 6 USD |
-| training, mmBERT-small, 3 rounds x 2 epochs | about 0.4B tokens per round; about 1 H100 hour per round at 40% utilisation | 6 to 9 USD |
-| training, mmBERT-base, only if small measurably fails | about 2.5x small | 15 to 23 USD |
-| frontier sample (OpenRouter) | 5,000 documents in the first round (mirror and polish, en and de), hard caps of 12 and 8 USD per language | at most 40 USD |
-| hard-negative mirrors (OpenRouter) | 2 rounds x 2 languages, hard cap 6 USD each | at most 24 USD |
-| idle and setup time on the GPU | doubling the GPU lines | 10 to 15 USD |
-| S3-compatible storage | a few GB for a month | under 1 USD |
-| total, small only | | about 85 to 95 USD |
-| total, with base | | about 100 to 118 USD |
+| item | basis | estimate | cap |
+|---|---|---|---|
+| probes | one request per model, three probes | 0.07 USD, spent | |
+| 2026 open-weights generation, HF router | 46k jobs (mirror 15k plus polish 8k per language), 8.6M in and 6.8M out tokens, 14 models at a mean 0.76 / 2.87 USD per M | 26 USD, 39 with 50% reasoning margin | 38 USD |
+| hard-negative mirrors, HF router | 2 rounds x 2 languages x 3k jobs | about 10 USD | 16 USD |
+| closed frontier sample, OpenRouter | 5k documents; waits on the key | 6.7 USD | 40 USD |
+| training on HF Jobs, mmBERT-small | a100-large at 2.50 USD/h, 3 rounds of about 1.5 h | about 11 USD | job timeouts |
+| mining on HF Jobs | a10g-large at 1.50 USD/h, 2 rounds of about 1 h | about 3 USD | job timeouts |
+| mmBERT-base, only if small fails on the 2026 fixtures | about 2.5x small training | about 28 USD | |
+| total without base | | about 60 to 75 USD | |
+| total with base | | about 90 to 105 USD | |
 
-Every OpenRouter call counts reported token usage against `--max-usd` and stops at the cap. A model missing from `configs/prices.yaml` is refused.
+Every API call counts reported token usage against `--max-usd` and stops at the cap. A model missing from `configs/prices.yaml` is refused. HF Jobs run with a `--timeout`.
 
 ## Where the money must not go
 
