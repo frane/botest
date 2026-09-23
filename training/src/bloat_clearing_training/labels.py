@@ -3,6 +3,8 @@ for every model token.
 
     human     every token clean
     ai        every token heavy, smoothed toward moderate
+    mixed     human text with generated sentences spliced in: the tokens inside
+              `ai_spans` are heavy, the rest clean
     polished  tokens inside words the revision kept are clean; tokens inside words it
               inserted or replaced get a level from the document's word edit ratio
 
@@ -72,6 +74,13 @@ def token_targets(record: dict, offsets: list[tuple[int, int]], smooth: float = 
     if label == "ai":
         t = onehot(3, smooth)
         return [t for _ in offsets], mask
+    if label == "mixed":
+        spans = [tuple(s) for s in record["ai_spans"]]
+        out = []
+        for a, b in offsets:
+            inside = any(x < b and a < y for x, y in spans)
+            out.append(onehot(3 if inside else 0, smooth / 2))
+        return out, mask
     if label == "polished":
         ratio = record.get("edit_ratio")
         if ratio is None:

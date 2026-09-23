@@ -100,6 +100,7 @@ def main() -> None:
     ap.add_argument("--version", required=True)
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--limit", type=int, default=4000, help="validation documents in total, split evenly per language")
+    ap.add_argument("--langs", default=None, help="comma-separated languages to fit; others fall back to default and report calibrated: false")
     ap.add_argument("--features-in-score", action="store_true", help="fuse rule hits into scores (off: rules explain spans only)")
     args = ap.parse_args()
 
@@ -110,6 +111,10 @@ def main() -> None:
     for r in all_rows:
         by_lang.setdefault(r["lang"], []).append(r)
     per = max(1, args.limit // max(1, len(by_lang)))
+    if args.langs:
+        keep = set(args.langs.split(","))
+        by_lang = {k: v for k, v in by_lang.items() if k in keep}
+        per = max(1, args.limit // max(1, len(by_lang)))
     rows = [r for v in by_lang.values() for r in (v if len(v) <= per else rng.sample(v, per))]
     recs = collect(args.ckpt, rows, args.max_len)
     langs = {}

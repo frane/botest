@@ -1,0 +1,13 @@
+# Held-out evaluation set. Nothing here may enter training:
+#   human   domains outside the training sources (no Wikipedia, EUR-Lex or Gutenberg)
+#   models  generator families and versions that never generated training data
+#   prompts instruction wording that never appears in training
+# Every row is test.
+out: runs/v1/heldout
+seed: 7
+sources:
+  - {name: arxiv_2021, limit: 1500, split: test}
+  - {name: stackexchange_pre2022, limit: 1500, split: test}
+  - {name: essay_mill, limit: 1500, split: test}
+  - {name: runs/v1/heldout_gen/mirror_en.jsonl, limit: 4000, optional: true, split: test, licence: own, dating: generated 2026}
+  - {name: runs/v1/heldout_gen/polish_en.jsonl, limit: 3000, optional: true, split: test, licence: own, dating: human side as its source}

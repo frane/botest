@@ -48,31 +48,37 @@ case "$PLAN" in
     # sets are secondary. Nothing trains until the generated sets exist.
     py build configs/v1.yaml
     MODELS_FRONTIER="$(tr -d ' \n' < configs/frontier_models.txt)"
+    # v1 is English only for the calibrated model path (spec correction 2026-09-23).
+    # A further language is a data contribution: the same stages with --lang set.
     MODELS_HF="$(tr -d ' \n' < configs/hf_models.txt)"
-    for lang in en de; do
+    for lang in en; do
       # 2026 open-weights generators via the Hugging Face router (billed to the HF account).
       py gen --mode mirror --backend hf --models "$MODELS_HF" --input "$RUN/data/train.jsonl" \
         --lang "$lang" --limit 15000 --max-usd 12 --workers 24 --out "$RUN/gen/open_$lang.jsonl" ${DRY:+--dry-run}
       py gen --mode polish --backend hf --models "$MODELS_HF" --input "$RUN/data/train.jsonl" \
         --lang "$lang" --limit 8000 --max-usd 7 --workers 24 --out "$RUN/gen/open_polished_$lang.jsonl" ${DRY:+--dry-run}
-      py gen --mode mirror --backend openrouter --models "$MODELS_FRONTIER" --input "$RUN/data/train.jsonl" \
+      py gen --mode mirror --backend cli --models "$(tr -d ' \n' < configs/cli_models.txt)" --input "$RUN/data/train.jsonl" \
+        --lang "$lang" --limit 900 --workers 6 --out "$RUN/gen/frontier_$lang.jsonl" ${DRY:+--dry-run}
+      py gen --mode polish --backend cli --models "$(tr -d ' \n' < configs/cli_models.txt)" --input "$RUN/data/train.jsonl" \
+        --lang "$lang" --limit 600 --workers 6 --out "$RUN/gen/polished_$lang.jsonl" ${DRY:+--dry-run}
+      true || py gen --mode mirror --backend openrouter --models "$MODELS_FRONTIER" --input "$RUN/data/train.jsonl" \
         --lang "$lang" --limit 1500 --max-usd 12 --out "$RUN/gen/frontier_$lang.jsonl" ${DRY:+--dry-run}
       py gen --mode polish --backend openrouter --models "$MODELS_FRONTIER" --input "$RUN/data/train.jsonl" \
         --lang "$lang" --limit 1000 --max-usd 8 --out "$RUN/gen/polished_$lang.jsonl" ${DRY:+--dry-run}
     done
     if [ -n "${DRY:-}" ]; then echo "dry run: estimates above, nothing spent"; exit 0; fi
-    for f in open_en open_de open_polished_en open_polished_de; do
+    for f in open_en open_polished_en; do
       [ -s "$RUN/gen/$f.jsonl" ] || { echo "missing generated set $RUN/gen/$f.jsonl; refusing to train on public sets alone"; exit 3; }
     done
     py build configs/v1_round0.yaml
     train_round r0 "$RUN/data_round0" --epochs 2 --batch 32 --max-len 512
     for round in 1 2; do
-      for src in wiki_en federal_register eurlex_en eurlex_de wiki_de; do
+      for src in wiki_en federal_register eurlex_en gutenberg_en; do
         py mine --ckpt "$RUN/r$((round-1))/ckpt" --calibration "$RUN/r$((round-1))/calibration.json" \
           --source "$src" --limit 20000 --seed "$round" --out "$RUN/mine/round${round}_$src.jsonl"
       done
       cat "$RUN"/mine/round${round}_*.jsonl > "$RUN/mine/round$round.jsonl"
-      for lang in en de; do
+      for lang in en; do
         py gen --mode mirror --backend hf --models "$MODELS_HF" --input "$RUN/mine/round$round.jsonl" \
           --lang "$lang" --limit 3000 --max-usd 4 --workers 24 --out "$RUN/gen/mirror_round${round}_$lang.jsonl"
       done

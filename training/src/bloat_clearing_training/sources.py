@@ -311,6 +311,106 @@ def gutenberg(limit: int, seed: int, lang: str) -> Iterator[dict]:
                 return
 
 
+# --- held-out evaluation only: human domains that never enter training ----------------
+
+
+def arxiv_2021(limit: int, seed: int) -> Iterator[dict]:
+    """arXiv abstracts up to 2021 (gfissore/arxiv-abstracts-2021). Technical human prose."""
+    ds = _parquet("gfissore/arxiv-abstracts-2021", "default", "train", seed, 10_000)
+    n = 0
+    for r in ds:
+        text = _clean(r["abstract"] or "")
+        if not _ok(text, 60, 400):
+            continue
+        yield {
+            "id": "arxiv-" + str(r["id"]),
+            "group": "arxiv-" + str(r["id"]),
+            "lang": "en",
+            "label": "human",
+            "domain": "technical",
+            "source": "arxiv_abstracts_2021",
+            "model": "",
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def stackexchange_pre2022(limit: int, seed: int) -> Iterator[dict]:
+    """Stack Exchange posts written before 2022 (common-pile/stackexchange, CC-BY-SA). Forum prose."""
+    ds = _parquet("common-pile/stackexchange", "default", "train", seed, 10_000)
+    n = 0
+    for r in ds:
+        if not str(r.get("created", "")).startswith(("2008", "2009", "201", "2020", "2021")):
+            continue
+        body = _clean((r["text"] or "").split("\n", 1)[-1])
+        if not _ok(body, 60, 400) or "```" in body:
+            continue
+        yield {
+            "id": "se-" + str(r["id"]),
+            "group": "se-" + str(r["id"]),
+            "lang": "en",
+            "label": "human",
+            "domain": "forum",
+            "source": "stackexchange_pre2022",
+            "model": "",
+            "text": body,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def essay_mill(limit: int, seed: int) -> Iterator[dict]:
+    """Template student essays written for an essay site (qwedsacf/ivypanda-essays).
+    Formulaic human prose, the kind a detector most easily mistakes for generated text."""
+    ds = _parquet("qwedsacf/ivypanda-essays", "default", "train", seed, 5_000)
+    n = 0
+    for i, r in enumerate(ds):
+        paras = [p for p in (_clean(x) for x in (r["TEXT"] or "").split("\n")) if _ok(p, 60, 350)]
+        for j, p in enumerate(paras[:2]):
+            yield {
+                "id": f"essay-{i}-{j}",
+                "group": f"essay-{i}",
+                "lang": "en",
+                "label": "human",
+                "domain": "essay_template",
+                "source": "ivypanda_essays",
+                "model": "",
+                "text": p,
+            }
+            n += 1
+        if n >= limit:
+            return
+
+
+def raid_test(limit: int, seed: int) -> Iterator[dict]:
+    """RAID's own test split, including its adversarial variants. The generator families
+    are the same ones RAID's train split carries, so this measures held-out documents,
+    not held-out generators."""
+    ds = _parquet("liamdugan/raid", "raid_test", "test", seed, 20_000)
+    n = 0
+    for r in ds:
+        text = _clean(r["generation"] or "")
+        if not _ok(text):
+            continue
+        human = r["model"] == "human"
+        yield {
+            "id": "raidtest-" + r["id"],
+            "group": "raidtest-" + (r.get("source_id") or r["id"]),
+            "lang": "en",
+            "label": "human" if human else "ai",
+            "domain": r["domain"],
+            "source": f"raid_test/{r['attack']}",
+            "model": "" if human else r["model"],
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
 # --- this repository -------------------------------------------------------------------
 
 
@@ -387,6 +487,10 @@ SOURCES: dict[str, Source] = {
     ),
     "gutenberg_en": Source("gutenberg_en", "public domain", "books published before 1929", lambda l, s: gutenberg(l, s, "en")),
     "gutenberg_de": Source("gutenberg_de", "public domain", "authors dead more than 70 years", lambda l, s: gutenberg(l, s, "de")),
+    "arxiv_2021": Source("arxiv_2021", "arXiv terms", "submissions up to 2021", arxiv_2021),
+    "stackexchange_pre2022": Source("stackexchange_pre2022", "CC-BY-SA", "posts created before 2022", stackexchange_pre2022),
+    "essay_mill": Source("essay_mill", "see dataset card", "essay site, pre-2023", essay_mill),
+    "raid_test": Source("raid_test", "MIT", "RAID test split, same generator families as its train split", raid_test),
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }
 

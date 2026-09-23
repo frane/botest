@@ -29,3 +29,19 @@ hf:
   inclusionAI/Ling-3.0-flash: {in: 0.06, out: 0.18, provider: novita, extra: {reasoning_effort: none}}
   stepfun-ai/Step-3.7-Flash: {in: 0.2, out: 1.15, provider: deepinfra, extra: {reasoning_effort: low}}
   XiaomiMiMo/MiMo-V2.5-Pro: {in: 0.522, out: 1.044, provider: novita}
+
+# Held-out evaluation only: generator families and versions that never appear in
+# training data, so the eval measures transfer rather than memorised generators.
+hf_heldout:
+  openai/gpt-oss-120b: {in: 0.037, out: 0.17, provider: deepinfra}
+  meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8: {in: 0.27, out: 0.85, provider: novita}
+  Qwen/Qwen3.6-35B-A3B: {in: 0.1, out: 0.95, provider: deepinfra}
+  moonshotai/Kimi-K2.6: {in: 0.8, out: 3.4, provider: novita}
+  MiniMaxAI/MiniMax-M2.7: {in: 0.3, out: 1.2, provider: novita}
+  zai-org/GLM-5.2: {in: 0.75, out: 2.4, provider: deepinfra}
+  tencent/Hy3: {in: 0.13, out: 0.53, provider: deepinfra}
+  stepfun-ai/Step-3.5-Flash: {in: 0.1, out: 0.3, provider: deepinfra}
+  XiaomiMiMo/MiMo-V2.5: {in: 0.14, out: 0.28, provider: deepinfra}
+  swiss-ai/Apertus-70B-Instruct-2509: {in: 0.82, out: 2.92, provider: publicai}
+  google/gemma-3-27b-it: {in: 0.08, out: 0.16, provider: deepinfra}
+  microsoft/phi-4: {in: 0.07, out: 0.14, provider: deepinfra}

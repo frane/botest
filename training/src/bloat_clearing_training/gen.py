@@ -40,6 +40,20 @@ import yaml
 
 from .labels import word_edit_ratio
 
+# Held-out evaluation uses different instructions from training, so the eval does not
+# reward a model that memorised one prompt shape.
+HELDOUT_PROMPTS = {
+    "mirror": {
+        "en": "Continue and complete the opening below into a finished passage of roughly {words} words, in the same register. Do not repeat the opening.\n\nOpening:\n{text}",
+        "de": "Führe den folgenden Anfang zu einem fertigen Text von etwa {words} Wörtern aus, im selben Register. Wiederhole den Anfang nicht.\n\nAnfang:\n{text}",
+    },
+    "polish": {
+        "light": {"en": "Copy-edit this passage: fix mistakes, leave the voice alone. Return the passage only.\n\n{text}", "de": "Lektoriere diesen Text: korrigiere Fehler, lass die Stimme unangetastet. Gib nur den Text zurück.\n\n{text}"},
+        "medium": {"en": "Edit this passage so it reads more smoothly, keeping its content. Return the passage only.\n\n{text}", "de": "Überarbeite diesen Text, damit er flüssiger liest, mit gleichem Inhalt. Gib nur den Text zurück.\n\n{text}"},
+        "heavy": {"en": "Rework this passage into your own clear version of the same content. Return the passage only.\n\n{text}", "de": "Arbeite diesen Text in deine eigene klare Fassung desselben Inhalts um. Gib nur den Text zurück.\n\n{text}"},
+    },
+}
+
 PROMPTS = {
     "mirror": {
         "en": "Write a text of about {words} words on the same subject as the passage below, in the same genre. Write your own text; do not copy or summarise the passage.\n\nPassage:\n{text}",
@@ -69,6 +83,7 @@ def prices() -> dict:
 
 def build_jobs(args) -> list[dict]:
     rng = random.Random(args.seed)
+    templates = HELDOUT_PROMPTS if getattr(args, "prompt_set", "train") == "heldout" else PROMPTS
     jobs = []
     if args.mode == "fresh":
         for i, line in enumerate(Path(args.input).read_text().splitlines()):
@@ -84,10 +99,11 @@ def build_jobs(args) -> list[dict]:
         for i, r in enumerate(rows[: args.limit]):
             words = len(r["text"].split())
             if args.mode == "mirror":
-                p = PROMPTS["mirror"][args.lang].format(words=words, text=r["text"])
+                opening = " ".join(r["text"].split()[: max(12, words // 5)]) if args.prompt_set == "heldout" else r["text"]
+                p = templates["mirror"][args.lang].format(words=words, text=opening)
             else:
                 level = rng.choice(["light", "medium", "heavy"])
-                p = PROMPTS["polish"][level][args.lang].format(text=r["text"])
+                p = templates["polish"][level][args.lang].format(text=r["text"])
             jobs.append({"prompt": p, "lang": args.lang, "domain": r["domain"], "src": r, "n": i,
                          "level": None if args.mode == "mirror" else level})
     return jobs[: args.limit]
@@ -138,6 +154,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
             sys.exit("no Hugging Face token; run `hf auth login`")
         client = OpenAI(base_url="https://router.huggingface.co/v1", api_key=key)
     table = prices().get(backend, {})
+    table = table if all(m in table for m in models) else prices().get(backend+"_heldout", {})
     for m in models:
         if m not in table:
             sys.exit(f"no price for {m} under {backend} in configs/prices.yaml; add it before spending")
@@ -316,6 +333,8 @@ def main() -> None:
     ap.add_argument("--models", required=True, help="comma-separated; jobs are spread round-robin")
     ap.add_argument("--input", required=True)
     ap.add_argument("--lang", choices=["en", "de"], required=True)
+    ap.add_argument("--prompt-set", choices=["train", "heldout"], default="train",
+                    help="heldout uses instruction wording that never appears in training")
     ap.add_argument("--domain", default=None, help="comma-separated domains to draw from, for targeted rounds")
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--max-usd", type=float, default=10.0)

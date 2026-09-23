@@ -39,6 +39,19 @@ struct Args {
     limit: usize,
 }
 
+/// A spliced document: provenance changes inside the text. `ai_spans` are byte-free
+/// character ranges of the generated part; `inserted_spans` mark what was inserted,
+/// whichever side that was.
+#[derive(Debug, Clone, Deserialize)]
+struct Splice {
+    id: String,
+    lang: String,
+    direction: String,
+    text: String,
+    ai_spans: Vec<Vec<usize>>,
+    inserted_spans: Vec<Vec<usize>>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct Doc {
     lang: String,
@@ -398,6 +411,61 @@ fn main() -> anyhow::Result<()> {
             );
         }
         println!("\nFalse positives are the human rows of the domain table above, one per domain, never averaged.\n");
+    }
+
+    // Localisation: does a span score follow provenance inside one document?
+    let splice_files: Vec<PathBuf> = ["en", "de"].iter().map(|l| fx.join("splice").join(format!("{l}.jsonl"))).filter(|p| p.exists()).collect();
+    if !splice_files.is_empty() {
+        let mut loc: BTreeMap<String, Split> = BTreeMap::new();
+        let mut direction: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
+        for p in &splice_files {
+            for d in read_jsonl::<Splice>(p)? {
+                let opts = Options { lang: Some(Lang::new(&d.lang)), format: Format::Plain };
+                let (_, sents) = engine.score_with_sentences(&d.text, &opts)?;
+                if sents.is_empty() {
+                    continue;
+                }
+                // The fixtures carry character offsets; sentences carry byte offsets.
+                let char_at = |b: usize| d.text[..b].chars().count();
+                let overlaps = |spans: &[Vec<usize>], s: &bloat_clearing_core::SentenceScore| {
+                    let (a, b) = (char_at(s.start), char_at(s.end));
+                    let inside: usize = spans.iter().map(|r| b.min(r[1]).saturating_sub(a.max(r[0]))).sum();
+                    inside * 2 > b - a
+                };
+                let e = loc.entry(d.lang.clone()).or_default();
+                for s in &sents {
+                    if overlaps(&d.ai_spans, s) { e.0.push(s.score) } else { e.1.push(s.score) }
+                }
+                // The inserted run must stand out from its host in the expected direction.
+                let (ins, host): (Vec<&bloat_clearing_core::SentenceScore>, Vec<_>) =
+                    sents.iter().partition(|s| overlaps(&d.inserted_spans, s));
+                if let (Some(i), false) = (ins.iter().map(|s| s.score).fold(None::<f32>, |m, x| Some(m.map_or(x, |m: f32| m.max(x)))), host.is_empty()) {
+                    let worst_host = host.iter().map(|s| s.score).fold(f32::NEG_INFINITY, f32::max);
+                    let best_host = host.iter().map(|s| s.score).fold(f32::INFINITY, f32::min);
+                    let ins_min = ins.iter().map(|s| s.score).fold(f32::INFINITY, f32::min);
+                    let ok = if d.direction == "ai_in_human" { i > worst_host } else { ins_min < best_host };
+                    let cell = direction.entry((d.lang.clone(), d.direction.clone())).or_default();
+                    cell.0 += 1;
+                    cell.1 += ok as usize;
+                }
+                let _ = &d.id;
+            }
+        }
+        println!("## Localisation\n");
+        println!("Spliced documents only: provenance changes inside one text (fixtures/splice). Sentence AUROC here is the gate for `clear`; document AUROC says nothing about it.\n");
+        println!("| lang | localisation AUROC (> 0.85) | sentences (generated / human) |");
+        println!("|---|---|---|");
+        for (lang, (pos, neg)) in &loc {
+            let a = auroc(pos, neg);
+            println!("| {lang} | {} {} | {} / {} |", fmt_opt(a), a.map(|v| if v > 0.85 { "pass" } else { "FAIL" }).unwrap_or(""), pos.len(), neg.len());
+        }
+        println!();
+        println!("| lang | direction | documents | inserted run stands out (> 80%) |");
+        println!("|---|---|---|---|");
+        for ((lang, dir), (n, ok)) in &direction {
+            println!("| {lang} | {dir} | {n} | {} {} |", pct(*ok, *n), if *n > 0 && *ok * 100 > *n * 80 { "pass" } else { "FAIL" });
+        }
+        println!();
     }
 
     println!("## Timing\n");
