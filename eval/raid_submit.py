@@ -4,23 +4,25 @@
 # ///
 """Score the RAID test split with the shipped binary and write a submission file.
 
-RAID's own train split is part of this project's training data. That makes every
-number produced here an optimistic one: the generators, the domains and the prompt
-shapes are all familiar to the model. The submission is made anyway, because a
-benchmark entry that names its own contamination is more use than none, and the
-disclosure is written into the output file itself rather than left to a reader.
+RAID keeps the labels for its test split and scores submissions itself, so nothing here
+computes an accuracy: it produces one score per document and a description of the score
+distribution, and that is all it can honestly produce.
 
-    uv run eval/raid_submit.py --model-dir training/runs/v1/r5/model --out eval/runs/raid/
+RAID's own train split is part of this project's training data. That makes any number
+the benchmark returns an optimistic one - the generators, the domains and the prompt
+shapes are all seen data - and the note saying so is written into the submission file
+rather than left to a reader.
 
-Writes:
-    predictions.json   one score per RAID id, their format
-    summary.md         accuracy by attack and domain, with the contamination note
+    uv run eval/raid_submit.py --model-dir training/runs/v1/r7/model
+
+Writes `predictions.json` (id and score per document, with the note) and `summary.md`.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import subprocess
 import sys
 import time
@@ -33,20 +35,16 @@ from botest_training.sources import raid_test  # noqa: E402
 
 NOTE = (
     "This detector was trained on RAID's train split. Its generators, domains and "
-    "prompt shapes are therefore all seen data, and these numbers are an upper bound "
-    "on what it would do on an unfamiliar benchmark. The project's own held-out set "
-    "(eval/HELDOUT.md) uses generator families that produced no training data at all; "
-    "that is the number to compare against other work."
+    "prompt shapes are therefore all seen data, and any score the benchmark returns is "
+    "an upper bound on what it would do on an unfamiliar one. The project's own "
+    "held-out set (eval/HELDOUT.md) uses generator families that produced no training "
+    "data at all; that is the number to compare against other work."
 )
 
 
-def score_many(binary: Path, model_dir: Path, calibration: Path, rows: list[dict], work: Path) -> list[float | None]:
-    """Score every row in one process, through the same binary the gates run on.
-
-    botest-eval loads the model once and writes one row per document, which is the
-    difference between minutes and hours: a process per document would spend all of its
-    time loading 537 MB of weights.
-    """
+def score_all(binary: Path, model_dir: Path, calibration: Path, rows: list[dict], work: Path) -> dict[str, float]:
+    """One process for the whole set: botest-eval loads the model once and dumps a row
+    per document. A process per document would spend its life loading weights."""
     work.mkdir(parents=True, exist_ok=True)
     data, dump = work / "raid_test.jsonl", work / "raid_test.csv"
     with data.open("w") as f:
@@ -57,13 +55,14 @@ def score_many(binary: Path, model_dir: Path, calibration: Path, rows: list[dict
          "--calibration", str(calibration), "--dump", str(dump)],
         check=True, stdout=subprocess.DEVNULL,
     )
-    scored = {}
+    scored: dict[str, float] = {}
     with dump.open() as f:
         next(f)
         for line in f:
             parts = line.rstrip("\n").split(",")
-            scored[parts[0]] = float(parts[5]) if parts[5] else None
-    return [scored.get(r["id"]) for r in rows]
+            if parts[5]:
+                scored[parts[0]] = float(parts[5])
+    return scored
 
 
 def main() -> None:
@@ -79,49 +78,34 @@ def main() -> None:
     rows = list(raid_test(args.limit, 0))
     print(f"{len(rows)} RAID test documents", file=sys.stderr)
     t0 = time.time()
-    scores = score_many(args.binary, args.model_dir, calibration, rows, args.out)
-    args.out.mkdir(parents=True, exist_ok=True)
+    scored = score_all(args.binary, args.model_dir, calibration, rows, args.out)
+    wall = time.time() - t0
 
-    preds = [
-        {"id": r["id"].removeprefix("raidtest-"), "score": s}
-        for r, s in zip(rows, scores)
-        if s is not None
-    ]
-    (args.out / "predictions.json").write_text(json.dumps({"note": NOTE, "predictions": preds}, indent=1))
+    preds = [{"id": r["id"].removeprefix("raidtest-"), "score": scored[r["id"]]}
+             for r in rows if r["id"] in scored]
+    (args.out / "predictions.json").write_text(
+        json.dumps({"note": NOTE, "model": args.model_dir.name, "predictions": preds}, indent=1)
+    )
 
-    # Accuracy at the operating point that holds 5% false positives on this set's own
-    # human rows, which is the same rule the rest of the evaluation uses.
-    human = sorted((s for r, s in zip(rows, scores) if s is not None and r["label"] == "human"), reverse=True)
-    k = int(len(human) * 0.05)
-    t = human[k - 1] + 1e-9 if k else 1.1
-    by: dict[tuple[str, str], list[int]] = {}
-    for r, s in zip(rows, scores):
-        if s is None:
-            continue
-        key = (r["source"].split("/", 1)[-1], r["domain"])
-        cell = by.setdefault(key, [0, 0, 0, 0])
-        if r["label"] == "human":
-            cell[0] += 1
-            cell[1] += s >= t
-        else:
-            cell[2] += 1
-            cell[3] += s >= t
+    values = [p["score"] for p in preds]
+    refused = len(rows) - len(preds)
+    buckets = [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.01]
     lines = [
         "# RAID test split\n",
         NOTE + "\n",
-        f"Documents scored: {len(preds)} of {len(rows)}. Threshold {t:.3f}, "
-        f"fixed at 5% false positives on this set's human rows. "
-        f"Wall time {time.time() - t0:.0f}s.\n",
-        "| attack | domain | human flagged | generated caught |",
-        "|---|---|---|---|",
+        f"Model {args.model_dir.name}. Scored {len(preds)} of {len(rows)} documents in "
+        f"{wall:.0f}s; {refused} came back with no verdict, which for this set means they "
+        f"fall under the length floor. RAID keeps the labels, so there is no accuracy "
+        f"here to report: the distribution below is the whole of what this run can say.\n",
+        f"Median score {statistics.median(values):.3f}, mean {statistics.fmean(values):.3f}.\n",
+        "| score | documents |",
+        "|---|---|",
     ]
-    for (attack, domain), (n_h, f_h, n_a, f_a) in sorted(by.items()):
-        lines.append(
-            f"| {attack} | {domain} | {f_h}/{n_h} = {f_h / max(n_h, 1):.1%} | "
-            f"{f_a}/{n_a} = {f_a / max(n_a, 1):.1%} |"
-        )
+    for lo, hi in zip(buckets, buckets[1:]):
+        n = sum(1 for v in values if lo <= v < hi)
+        lines.append(f"| {lo:.2f} to {min(hi, 1.0):.2f} | {n} ({n / max(len(values), 1):.1%}) |")
     (args.out / "summary.md").write_text("\n".join(lines) + "\n")
-    print("\n".join(lines[:8]))
+    print("\n".join(lines))
 
 
 if __name__ == "__main__":

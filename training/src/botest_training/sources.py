@@ -1014,24 +1014,24 @@ def essay_mill(limit: int, seed: int) -> Iterator[dict]:
 
 
 def raid_test(limit: int, seed: int) -> Iterator[dict]:
-    """RAID's own test split, including its adversarial variants. The generator families
-    are the same ones RAID's train split carries, so this measures held-out documents,
-    not held-out generators."""
+    """RAID's test split, which is unlabelled: the benchmark keeps the labels and scores
+    submissions itself. It carries an id and a generation and nothing else, so it is not
+    a training source and not an evaluation set we can score - it is only the input to
+    `eval/raid_submit.py`. The rows below carry `label: "unknown"` to make that plain."""
     ds = _parquet("liamdugan/raid", "raid_test", "test", seed, 20_000)
     n = 0
     for r in ds:
-        text = _clean(r["generation"] or "")
+        text = _clean(r.get("generation") or "")
         if not _ok(text):
             continue
-        human = r["model"] == "human"
         yield {
             "id": "raidtest-" + r["id"],
-            "group": "raidtest-" + (r.get("source_id") or r["id"]),
+            "group": "raidtest-" + r["id"],
             "lang": "en",
-            "label": "human" if human else "ai",
-            "domain": r["domain"],
-            "source": f"raid_test/{r['attack']}",
-            "model": "" if human else r["model"],
+            "label": "unknown",
+            "domain": "unknown",
+            "source": "raid_test",
+            "model": "",
             "text": text,
         }
         n += 1
@@ -1128,7 +1128,9 @@ SOURCES: dict[str, Source] = {
         "UNVERIFIED: no per-row dates, dump uploaded 2023-01, so it may contain generated essays",
         essay_mill,
     ),
-    "raid_test": Source("raid_test", "MIT", "RAID test split, same generator families as its train split", raid_test),
+    "raid_test": Source(
+        "raid_test", "MIT", "RAID test split: unlabelled, for submission only, never training", raid_test
+    ),
     # One Wikipedia source per target language, from the dated 2021 dumps. See
     # training/LANGUAGES.md for what else each language has and what it lacks.
     **{
