@@ -22,7 +22,9 @@ import random
 import re
 from pathlib import Path
 
-SENT = re.compile(r"(?<=[.!?])\s+")
+# Latin sentence ends need the following space to avoid splitting "e.g."; Chinese and
+# Japanese full stops are unambiguous and are not followed by one.
+SENT = re.compile(r"(?<=[.!?])\s+|(?<=[\u3002\uff01\uff1f])")
 
 
 def sentences(text: str) -> list[str]:

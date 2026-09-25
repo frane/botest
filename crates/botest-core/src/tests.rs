@@ -78,6 +78,29 @@ fn uncalibrated_language_gets_no_verdict() {
 }
 
 #[test]
+fn a_language_can_set_its_own_length_floors() {
+    // Word counting follows UAX #29, so a Han character is a word: thirty of them are
+    // a sentence, not a document. A language may raise both floors in its calibration.
+    let mut c = calibration();
+    let mut zh = c.default.clone();
+    zh.calibrated = true;
+    zh.min_words_for_model = Some(90);
+    zh.min_sentence_words = Some(15);
+    c.languages.insert("zh".to_string(), zh);
+    let e = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), c);
+    let o = Options { lang: Some(Lang::new("zh")), format: Format::Plain };
+
+    let short = "这是一段中文文本。我们正在测试分词和句子切分的方式。这个句子足够长了。";
+    let r = e.score(short, &o).unwrap();
+    assert!(!r.doc.assessable, "{:?}", r.doc);
+    assert!(r.doc.reason.as_deref().unwrap().contains("90 words"), "{:?}", r.doc.reason);
+
+    let long = short.repeat(4);
+    let r = e.score(&long, &o).unwrap();
+    assert!(r.doc.assessable, "{:?}", r.doc);
+}
+
+#[test]
 fn scoring_folds_fragments_into_their_neighbour() {
     let a = Analyzer::new().unwrap();
     let f = a.analyze("For v1: we ship English only. Posted.", &Lang::new("en"), Format::Plain);

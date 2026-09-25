@@ -18,7 +18,7 @@ For one document the core has:
 Before anything is scored the engine asks whether it may judge the text at all. It may not when
 
 - the text's language has no fitted calibration (`languages.<lang>.calibrated` is false, or the language is absent and `default` is uncalibrated), or
-- the words in sentences long enough to score (see *Fragments*) come to fewer than `fusion.min_words_for_model`.
+- the words in sentences long enough to score (see *Fragments*) come to fewer than `fusion.min_words_for_model`, or than that language's own `min_words_for_model` when its calibration sets one.
 
 Then `doc.score`, `doc.level` and `doc.confidence` are null, `spans` and `paragraphs` are empty, `doc.assessable` is false and `doc.reason` carries one sentence naming the reason. The same shape is returned by the CLI (JSON and text), the HTTP server and the MCP server, and `gate` fails with an input error rather than passing a text it cannot judge. A missing level is not a clean level: a language we have not calibrated gets no verdict, never a clean one.
 
@@ -26,11 +26,16 @@ The refusal sentence is built from the calibration file, so it names whichever l
 
 ## Fragments
 
-A sentence with fewer than `MIN_SENTENCE_WORDS` (5) words is a fragment: a heading, a list label, a signature, an interjection. The rule layer still sees the segmenter's sentences unchanged, so signals that need a fragment (`rhetorical_question_header`, `triplet`) keep firing. The scorer works on folded sentences instead: a fragment is merged into the neighbouring sentence inside the same paragraph, heading or list item, never across a unit boundary. A unit that holds nothing but a fragment keeps it, and that sentence
+A sentence with fewer than `MIN_SENTENCE_WORDS` (5) words, or than the language's own `min_sentence_words`, is a fragment: a heading, a list label, a signature, an interjection. The rule layer still sees the segmenter's sentences unchanged, so signals that need a fragment (`rhetorical_question_header`, `triplet`) keep firing. The scorer works on folded sentences instead: a fragment is merged into the neighbouring sentence inside the same paragraph, heading or list item, never across a unit boundary. A unit that holds nothing but a fragment keeps it, and that sentence
 
 - gets no level and no span,
 - contributes nothing to the paragraph, which is then left out of `paragraphs` entirely if it has no other sentence,
 - and does not count towards the length floor above.
+
+Both floors are counted in words as UAX #29 segments them, which makes every Han
+character a word of its own. A language written without spaces between words therefore
+needs a higher floor to mean the same amount of text, and sets it in its own calibration
+entry rather than changing the shared default.
 
 ## Token probability
 

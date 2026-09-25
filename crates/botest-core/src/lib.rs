@@ -94,11 +94,15 @@ pub const MAX_INPUT_BYTES: usize = 1 << 20;
 /// into the neighbour they belong to, never across a paragraph, heading or list item.
 /// The rule layer still sees the original sentences, so a signal that needs a fragment
 /// ("The result? Faster builds.") keeps firing.
-fn scoring_sentences(f: &FeatureReport) -> Vec<botest_features::Sentence> {
+///
+/// `min_words` is the fragment floor for the language: word counting follows UAX #29,
+/// which makes every Han character a word of its own, so a language written without
+/// spaces between words needs a higher floor to mean the same amount of text.
+fn scoring_sentences_with(f: &FeatureReport, min_words: usize) -> Vec<botest_features::Sentence> {
     let mut out: Vec<botest_features::Sentence> = Vec::with_capacity(f.sentences.len());
     for s in &f.sentences {
         match out.last_mut() {
-            Some(p) if p.unit == s.unit && (p.words < MIN_SENTENCE_WORDS || s.words < MIN_SENTENCE_WORDS) => {
+            Some(p) if p.unit == s.unit && (p.words < min_words || s.words < min_words) => {
                 p.end = s.end;
                 p.words += s.words;
             }
@@ -109,6 +113,10 @@ fn scoring_sentences(f: &FeatureReport) -> Vec<botest_features::Sentence> {
 }
 
 /// Language name for a message, so a refusal reads as a sentence rather than a code.
+fn scoring_sentences(f: &FeatureReport) -> Vec<botest_features::Sentence> {
+    scoring_sentences_with(f, MIN_SENTENCE_WORDS)
+}
+
 fn lang_name(code: &str) -> &str {
     match code {
         "en" => "English",
@@ -200,6 +208,19 @@ impl Engine {
     /// Whether this version may judge the text at all. A language without a fitted
     /// calibration and a text below the length floor both get no verdict: a missing
     /// level is honest, a clean level would be a claim we cannot support.
+    /// The fragment floor for a language: its own when the calibration sets one.
+    fn min_sentence_words(&self, lang: &Lang) -> usize {
+        self.calibration.for_lang(lang).min_sentence_words.unwrap_or(MIN_SENTENCE_WORDS)
+    }
+
+    /// The length floor for a language: its own when the calibration sets one.
+    fn min_words_for_model(&self, lang: &Lang) -> usize {
+        self.calibration
+            .for_lang(lang)
+            .min_words_for_model
+            .unwrap_or(self.calibration.fusion.min_words_for_model)
+    }
+
     fn assessable(&self, lang: &Lang, words: usize) -> Option<String> {
         if !self.calibration.for_lang(lang).calibrated {
             let langs: Vec<&str> =
@@ -211,10 +232,10 @@ impl Engine {
                 _ => format!("Only {} are supported in this version. No assessment.", names.join(" and ")),
             });
         }
-        if words < self.calibration.fusion.min_words_for_model {
+        if words < self.min_words_for_model(lang) {
             return Some(format!(
                 "Too short to judge: this version needs at least {} words in full sentences.",
-                self.calibration.fusion.min_words_for_model
+                self.min_words_for_model(lang)
             ));
         }
         None
@@ -235,9 +256,11 @@ impl Engine {
             notes.push(format!("no rules for {lang}, structural signals only"));
         }
 
-        // Only sentences long enough to judge count towards the length floor.
+        // Only sentences long enough to judge count towards the length floor, and both
+        // floors come from the language's own calibration when it sets them.
+        let min_sentence = self.min_sentence_words(&lang);
         let scored_words: usize =
-            scoring_sentences(&features).iter().filter(|s| s.words >= MIN_SENTENCE_WORDS).map(|s| s.words).sum();
+            scoring_sentences_with(&features, min_sentence).iter().filter(|s| s.words >= min_sentence).map(|s| s.words).sum();
         if let Some(reason) = self.assessable(&lang, scored_words) {
             notes.push(reason.clone());
             return Ok((
@@ -272,12 +295,12 @@ impl Engine {
                 notes.push(format!("model {} does not cover {lang}, feature layer only", s.info().name));
                 None
             }
-            Some(_) if features.word_count < self.calibration.fusion.min_words_for_model => {
+            Some(_) if features.word_count < self.min_words_for_model(&lang) => {
                 let n = features.word_count;
                 notes.push(format!(
                     "{n} {} below the {}-word minimum, model skipped",
                     if n == 1 { "word is" } else { "words are" },
-                    self.calibration.fusion.min_words_for_model
+                    self.min_words_for_model(&lang)
                 ));
                 None
             }
@@ -315,7 +338,8 @@ impl Engine {
             judged: bool,
         }
 
-        let scoring = scoring_sentences(&f);
+        let min_sentence = self.min_sentence_words(&lang);
+        let scoring = scoring_sentences_with(&f, min_sentence);
         let mut sents: Vec<S> = Vec::with_capacity(scoring.len());
         for s in &scoring {
             let hits: Vec<usize> = f
@@ -344,7 +368,7 @@ impl Engine {
                 end: s.end,
                 unit: s.unit,
                 words: s.words.max(1),
-                judged: s.words >= MIN_SENTENCE_WORDS,
+                judged: s.words >= min_sentence,
                 model,
                 features: feat,
                 score,

@@ -42,6 +42,16 @@ fn yes() -> bool {
 #[serde(deny_unknown_fields)]
 pub struct LangCalibration {
     pub calibrated: bool,
+    /// Words below which this version will not judge a text, when the language needs
+    /// a different floor from `Fusion::min_words_for_model`. Word counting follows
+    /// UAX #29, which makes every Han character a word, so a language written without
+    /// spaces needs a much higher number to mean the same amount of text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_words_for_model: Option<usize>,
+    /// Words below which a sentence is a fragment, when the language needs a different
+    /// floor from `MIN_SENTENCE_WORDS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_sentence_words: Option<usize>,
     /// T in docs/scoring.md: token probability is sigmoid(logit / T).
     pub temperature: f32,
     /// λ in docs/scoring.md.
