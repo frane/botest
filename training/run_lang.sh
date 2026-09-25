@@ -68,12 +68,16 @@ uv run python -m botest_training.build "configs/lang/$LANG_CODE.yaml"
 # 5. That language's frozen held-out set: test-split documents, generator families that
 #    produced none of the training data, and prompt wording that never appears in it.
 uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
+# The held-out generation is the part I left out of the first estimate: at 1500 and
+# 1000 it would have added about 2.30 USD per language and pushed the round over the
+# ceiling. 900 and 400 give enough documents to measure a per-language gate to about
+# a point and a half, for about 1.20.
 uv run python -m botest_training.gen --mode mirror --backend hf --models "$HELDOUT_MODELS" \
-  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 1500 \
-  --max-usd 3 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 900 \
+  --max-usd 2 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
 uv run python -m botest_training.gen --mode polish --backend hf --models "$HELDOUT_MODELS" \
-  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 1000 \
-  --max-usd 2 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 400 \
+  --max-usd 1.5 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
 uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
 
 echo "== $LANG_CODE done: $ROOT/data and $ROOT/heldout" >&2
