@@ -1,10 +1,17 @@
 # botest
 
-A local prose critic. It reads a draft, marks the sentences that read generic or formulaic, names the pattern behind each mark and returns byte offsets, so whoever is writing can fix those sentences and leave the rest alone. That writer might be a person, a coding agent or a CI job.
+A local detector for generated text. It reads a text, marks the sentences that read
+as generated, and says how sure it is. It runs on your machine: no account, no upload,
+nothing stored.
 
-It gives feedback inside the writing loop. It is not a verdict on who wrote a text. The output never labels text as machine-made and never prints a percentage that could be read as the odds of it. You get one of four levels (clean, light, moderate, heavy) and the named signals.
+It measures the text, not the person who handed it over. A text can be marked because
+a model wrote it, because a model polished it, or because its author writes in the
+register these models were trained to produce. The output says which sentences carry
+the signal and how strong it is, and it stops there.
 
-A false positive here costs one unneeded rewrite. That is the whole reason this framing works where policing does not.
+When it cannot judge a text it says so and gives no level at all. A language with no
+fitted calibration, or a text with fewer than thirty words in full sentences, gets one
+line and no marks. A missing level is never a clean one.
 
 ## Install
 
@@ -13,23 +20,26 @@ cargo install --path crates/botest
 botest model fetch
 ```
 
-`model fetch` downloads the stage 1 placeholder model (about 130 MB) into `~/.cache/botest` and checks each file against a pinned SHA-256. Without it, pass `--no-model` and the rule layer runs alone.
+`model fetch` downloads the model into `~/.cache/botest` and checks every file against
+a pinned SHA-256. Without a model, `--no-model` runs the rule layer alone, which is not
+enough to judge anything: it marks patterns, it does not produce a verdict.
 
 ## Use
 
 ```sh
-echo "Great question! Let's delve into it." | botest score --lang en
-botest report draft.md            # readable, with the worst spans first
-botest gate --max 0.4 README.md   # exit 1 above the line
-botest rerank a.md b.md c.md      # least generic first
-botest diff draft.md polished.md  # edit ratio and both scores
-botest serve                      # same JSON over HTTP on 127.0.0.1:8177
-botest mcp                        # MCP server on stdio
+echo "..." | botest score --lang en   # JSON, the same shape everywhere
+botest report draft.md                # readable, worst sentences first
+botest gate --max 0.4 corpus/*.md     # data hygiene: exit 1 above the line
+botest diff before.md after.md        # edit ratio and both scores
+botest serve                          # same JSON over HTTP on 127.0.0.1:8177, page at /
+botest mcp                            # MCP server on stdio
 ```
 
-`report` also answers to `candidly`. Every command takes `--lang`, `--format markdown|plain` and `--json` where the default output is text.
+Every command takes `--lang`, `--format markdown|plain`, and `--json` where text is the
+default. Exit codes are stable: 0 success, 1 gate failed, 2 bad input, 3 model missing.
 
-Exit codes are stable: 0 for success, 1 when a gate fails, 2 for bad input, 3 when the model cannot load.
+`gate` is for keeping generated text out of a corpus you are building, not for judging
+a person's work.
 
 ## Output
 
@@ -37,23 +47,74 @@ Exit codes are stable: 0 for success, 1 when a gate fails, 2 for bad input, 3 wh
 
 ```json
 {
-  "model": { "name": "placeholder-roberta-int8", "revision": "b9aa251e...", "quant": "int8" },
+  "model": { "name": "botest-v1-r5", "revision": "abc32620dd4f", "quant": "q8_0" },
   "lang": "en",
-  "doc": { "score": 0.62, "level": "moderate", "confidence": 0.81, "low_confidence": false, "words": 212 },
+  "doc": { "score": 0.62, "level": "moderate", "confidence": 0.81,
+           "low_confidence": false, "words": 212, "assessable": true },
   "spans": [
     { "start": 120, "end": 188, "text": "...", "score": 0.83, "level": "heavy",
-      "signals": ["triplet", "excess_vocab:underscore"],
-      "hits": [{ "start": 131, "end": 142, "text": "underscores", "signal": "excess_vocab:underscore", "reason": "..." }] }
+      "signals": ["triplet", "excess_vocab:delve"], "model": 0.88, "features": 0.4,
+      "hits": [{ "start": 131, "end": 137, "text": "delves", "signal": "excess_vocab:delve", "reason": "..." }] }
   ],
-  "summary": { "top_signals": ["triplet", "hedging_density"], "worst_spans": [0, 4, 7] }
+  "summary": { "top_signals": ["triplet", "excess_vocab"], "worst_spans": [0, 4] },
+  "calibration": { "version": "v1-r5", "calibrated": true }
 }
 ```
 
-Offsets count bytes into the original input. The report also carries per-paragraph scores, the calibration version, a digest of the rules in use and plain notes on what ran. [docs/scoring.md](docs/scoring.md) defines every number.
+A text that cannot be judged returns `score`, `level` and `confidence` as `null`, with
+`assessable: false`, `calibration.calibrated: false` and one sentence in `reason`.
+Offsets count bytes into the original input, including when the text had to be
+normalised first. [docs/scoring.md](docs/scoring.md) defines every number in it.
+
+## What it is measured to do
+
+Every number here comes from a script in this repository, run on sets that were frozen
+before the model was trained and never entered training. Reproduce them with:
+
+```sh
+eval/round.sh r5          # held-out and attacked held-out, tables plus the operating point
+eval/run.sh               # the repository fixtures, a smoke test and nothing more
+```
+
+The held-out set holds twelve generator families that produced no training data,
+prompts whose wording never appears in training, and human text from three domains,
+each verified pre-2022 per row except the essay-mill prose, whose dates cannot be
+verified ([training/DATING.md](training/DATING.md)).
+
+| measure, round 5, English | value |
+|---|---|
+| document AUROC, held-out | 0.986 |
+| sentence AUROC, held-out (labels inherited from documents) | 0.993 |
+| human text flagged, forum posts | 0% |
+| human text flagged, technical prose | 3% |
+| human text flagged, essay-mill prose (dates unverified) | 9% |
+| generated text caught, by domain | 92-98% |
+| sentence ECE | 0.020 |
+| spliced documents: the inserted run stands out, both directions | 100% |
+
+[eval/HELDOUT.md](eval/HELDOUT.md) carries the full tables, including what each number
+does not say.
+
+## Limits
+
+- One language is calibrated in this build. Every other language gets no verdict.
+- The human side of the false-positive numbers is arXiv abstracts, Stack Exchange posts
+  and essay-mill prose. Casual registers - chat, messages, lowercase run-on writing -
+  are not in it, so the false-positive rate says nothing about them.
+- A false-positive rate measured on text that predates generated writing is the
+  friendliest case. A 2026 forum post may contain generated passages, and no evaluation
+  here can tell a true positive from a false one there.
+- The held-out generators are open-weights families. Closed models appear in training,
+  so they are not part of that number.
+- Short texts are refused rather than guessed at.
+- Scores are not evidence. There is no threshold in this repository that should decide
+  anything about a person.
 
 ## Signals
 
-The rule layer is deterministic and needs no model. Word lists, patterns and thresholds live in TOML under `crates/botest-features/rules/<lang>/`, so adding a language means adding data files.
+The rule layer is deterministic and needs no model. Word lists, patterns and thresholds
+live in TOML under `crates/botest-features/rules/<lang>/`, so adding a language means
+adding data files.
 
 | signal | fires on |
 |---|---|
@@ -70,39 +131,31 @@ The rule layer is deterministic and needs no model. Word lists, patterns and thr
 | `filler_adverb` | adverbs that add emphasis and no information |
 | `bullet_uniformity` | lists whose items share one shape |
 
-English and German have rule sets. Other languages get the structural signals only, and the report says so.
+On its own the rule layer is near chance on 2026 text: it explains marks, it does not
+make them. The calibration in use decides whether rule hits move scores at all.
 
 ## Model
 
-Two scorers sit behind one `Scorer` trait, and `model.toml` in the model directory picks between them.
+mmBERT-small with a four-level token head (clean, light, moderate, heavy), run by our
+own Candle implementation in pure Rust. Linear layers run Q8_0, except the few that
+must stay f32 to keep scores stable. Parity tests compare the Rust path against PyTorch
+on fixed reference texts; [DEPENDENCIES.md](DEPENDENCIES.md) records every measurement
+and every licence. `training/` produces the model and the binary never imports it.
 
-- The stage 1 placeholder is an existing RoBERTa-base sequence classifier in int8 ONNX. It is English only and runs over sentence windows. This is what `model fetch` installs.
-- The token-level model is mmBERT with a four-level head, run by our own Candle implementation in pure Rust. Linear layers run Q8_0, except the few that must stay f32 to keep scores stable. `training/` produces it. No trained model is published yet.
-
-[DEPENDENCIES.md](DEPENDENCIES.md) names both and records the parity measurements. Parity tests compare the Rust paths with PyTorch and with Python onnxruntime on fixed reference texts.
-
-The placeholder's calibration is hand-set and every report says `calibrated: false`. [eval/RESULTS.md](eval/RESULTS.md) holds the smoke numbers from the repository fixtures, produced by `eval/run.sh`. They show the pipeline working and nothing more.
-
-## Surfaces
-
-- **MCP server.** `botest mcp` exposes `score`, `gate` and `rerank`. Point a coding agent at it and have it rewrite the spans it gets back.
-- **CI gate.** `botest gate --max 0.4 docs/*.md` fails the job above the line. This README runs through it in CI, and when it fails we fix the prose and keep the threshold.
-- **HTTP.** `botest serve` answers `POST /score`, `/gate`, `/rerank` and `/diff`, with `GET /health` for the model and calibration versions. It keeps no text, logs no request bodies and limits requests per IP. `GET /` serves a small demo page.
-
-## Training
-
-`training/` holds the Python pipeline that builds data, trains, calibrates and exports the token model. The shipped binary never imports it. `training/run.sh smoke` runs every stage on a laptop, and [training/BUDGET.md](training/BUDGET.md) holds the plan for the real run.
+Input is normalised before scoring - NFKC, invisible characters removed, confusable
+letters folded, odd spacing collapsed - and every offset is mapped back, so spans still
+point into the text you passed in.
 
 ## Build and test
 
 ```sh
-cargo test --workspace            # parity runs when the model is on disk
-botest model fetch && cargo test -p botest-core --test parity
-eval/run.sh                       # rebuilds eval/RESULTS.md
+cargo test --workspace                 # parity runs when a model is on disk
+cargo clippy --workspace --all-targets
+cd training && uv run --with pytest pytest -q
 ```
 
 ## License
 
 Apache-2.0.
 
-Writing feedback, not evidence.
+A measurement of the text, not evidence about a person.

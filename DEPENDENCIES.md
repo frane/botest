@@ -55,6 +55,22 @@ All public domain. `fixtures/build_human.py` rebuilds the human side and `fixtur
 - Federal Register rule abstracts from March 2016, works of the US federal government.
 - Articles of the Grundgesetz, amtliche Werke under § 5 UrhG.
 
+## Training losses and heads
+
+- The RLCD loop in `training/src/botest_training/train.py` is adapted from Laya
+  (`NandhaKishorM/laya`, Apache-2.0): Gaussian perturbation of the logits, a strictly
+  proper scoring rule over the perturbed distributions, and an advantage-weighted
+  policy gradient. Laya scores one decision per question; here every token is one
+  question over the four levels.
+- The auxiliary heads (generator family, domain, attack type) are weighted against the
+  level loss by learned uncertainty rather than hand-set weights: Kendall, Gal, Cipolla.
+  Multi-Task Learning Using Uncertainty to Weigh Losses for Scene Geometry and
+  Semantics. CVPR 2018.
+- The surface attacks used for the frozen attacked set and for training-time
+  augmentation (character typos, whitespace, synonym swap, homoglyphs, invisible
+  format characters) are the cheap evasions reported in the multi-task detection
+  literature; the list and the rates are ours, in `training/src/botest_training/attacks.py`.
+
 ## Research the word lists draw on
 
 - Kobak, González-Márquez, Horvát, Lause. Delving into LLM-assisted writing in biomedical publications through excess vocabulary. Science Advances, 2025.

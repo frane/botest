@@ -21,6 +21,10 @@
   its neighbour inside the same paragraph, heading or list item for scoring; one that
   stands alone gets no level and no span. The rule layer still sees every sentence, so
   signals that depend on fragments keep firing.
+- The README no longer runs through `botest gate` in CI. With the trained model it
+  fails at 1.00, and so does every other document in this repository: they are written
+  by a model. The only way to make them pass would be to disguise the writing, which is
+  the one thing this project must not do. The gate is exercised on the fixtures instead.
 - Inference-time normalisation: NFKC, invisible format characters, confusables
   folded to Latin, odd spacing collapsed, with offsets mapped back so spans still
   point into the caller's text.
