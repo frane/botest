@@ -158,6 +158,12 @@ def run_api(jobs, models, args, out, backend: str) -> None:
             sys.exit(f"no price for {m} under {backend} in configs/prices.yaml; add it before spending")
     lock = threading.Lock()
     state = {"spent": 0.0, "done": 0, "failed": 0, "short": 0, "stop": False}
+    # A provider that has stopped answering costs three timeouts a job, nine minutes
+    # each time, for as long as the run lasts. After this many failures in a row a
+    # model is dropped from the rotation and the run carries on with the rest.
+    DROP_AFTER = 5
+    misses: dict[str, int] = {}
+    dropped: set[str] = set()
     # Resume: jobs whose record already sits in the output file are skipped.
     have = set()
     if Path(out.name).exists():
@@ -180,9 +186,10 @@ def run_api(jobs, models, args, out, backend: str) -> None:
         print(f"resuming: {len(jobs) - len(todo)} of {len(jobs)} jobs already done", file=sys.stderr)
 
     def one(i: int, job: dict):
-        model = models[i % len(models)]
         if state["stop"]:
             return None
+        alive = [m for m in models if m not in dropped] or models
+        model = alive[i % len(alive)]
         price = table[model]
         name = f"{model}:{price['provider']}" if backend == "hf" and price.get("provider") else model
         for attempt in range(3):
@@ -202,7 +209,11 @@ def run_api(jobs, models, args, out, backend: str) -> None:
                 if attempt == 2:
                     with lock:
                         state["failed"] += 1
-                    print(f"failed {model}: {e}", file=sys.stderr)
+                        misses[model] = misses.get(model, 0) + 1
+                        if misses[model] >= DROP_AFTER and model not in dropped and len(dropped) + 1 < len(models):
+                            dropped.add(model)
+                            print(f"dropping {model} after {misses[model]} failures in a row", file=sys.stderr)
+                    print(f"failed {model}: {str(e)[:160]}", file=sys.stderr)
                     return None
         u = resp.usage
         cost = ((u.prompt_tokens if u else 0) * price["in"] + (u.completion_tokens if u else 0) * price["out"]) / 1e6
@@ -212,6 +223,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
         if choice.finish_reason == "length" or LEAK.match(text):
             text = ""
         with lock:
+            misses[model] = 0
             state["spent"] += cost
             ledger.write_text(f"{state['spent']:.6f}\n")
             if state["spent"] >= args.max_usd:
