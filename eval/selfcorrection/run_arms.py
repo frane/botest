@@ -33,7 +33,7 @@ import yaml
 
 HERE = Path(__file__).parent
 REPO = HERE.parent.parent
-BIN = REPO / "target" / "release" / "bloat-clearing"
+BIN = REPO / "target" / "release" / "botest"
 PRICES = REPO / "training" / "configs" / "prices.yaml"
 
 

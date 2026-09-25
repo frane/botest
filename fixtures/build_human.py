@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 OUT = Path(__file__).with_name("human")
-UA = {"User-Agent": "bloat-clearing fixtures builder"}
+UA = {"User-Agent": "botest fixtures builder"}
 
 BOOKS = [
     # (gutenberg id, lang, domain, author, title, count)

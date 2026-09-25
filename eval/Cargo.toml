@@ -1,6 +1,6 @@
 [package]
-name = "bloat-clearing-eval"
-description = "Smoke evaluation of bloat-clearing on the repository fixtures. Not a benchmark."
+name = "botest-eval"
+description = "Smoke evaluation of botest on the repository fixtures. Not a benchmark."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,11 +8,11 @@ publish = false
 
 [features]
 default = ["onnx", "candle"]
-onnx = ["bloat-clearing-core/onnx"]
-candle = ["bloat-clearing-core/candle"]
+onnx = ["botest-core/onnx"]
+candle = ["botest-core/candle"]
 
 [dependencies]
-bloat-clearing-core.workspace = true
+botest-core.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

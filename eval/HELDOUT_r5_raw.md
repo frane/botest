@@ -1,8 +1,8 @@
-# bloat-clearing smoke eval
+# botest smoke eval
 
 Smoke test on 6259 fixture paragraphs (4500 human, 1759 generated) and 0 polished pairs. Not a benchmark: the set is small, hand-assembled and shares its authors with the rules. It checks that the pipeline runs end to end and moves in the expected direction.
 
-- model: mmbert-bloat-v1-r5 @ abc32620dd4f
+- model: mmbert-botest-v1-r5 @ abc32620dd4f
 - calibration: v1-r5
 - rules: en 4492ca2db31af6c9, de b628f2a6f0715a4c
 - format: plain; languages given, not guessed

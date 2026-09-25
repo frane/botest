@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 REPO = HERE.parent.parent
-BIN = REPO / "target" / "release" / "bloat-clearing"
+BIN = REPO / "target" / "release" / "botest"
 WORD = re.compile(r"\w+", re.UNICODE)
 
 CONTROL = "Edit this passage so it reads in one consistent voice. Change only what needs changing. Return only the passage.\n\n{text}"

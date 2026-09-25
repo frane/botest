@@ -224,71 +224,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
-name = "bloat-clearing"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "axum",
- "bloat-clearing-core",
- "clap",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "toml",
- "tower",
- "tracing",
- "tracing-subscriber",
- "ureq",
-]
-
-[[package]]
-name = "bloat-clearing-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bloat-clearing-features",
- "candle-core",
- "candle-nn",
- "ort",
- "serde",
- "serde_json",
- "strsim",
- "thiserror 2.0.20",
- "tokenizers 0.23.2",
- "toml",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "bloat-clearing-eval"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bloat-clearing-core",
- "clap",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "bloat-clearing-features"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "pulldown-cmark",
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
- "toml",
- "unicode-segmentation",
-]
-
-[[package]]
 name = "block"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -310,6 +245,72 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
 dependencies = [
  "objc2",
+]
+
+[[package]]
+name = "botest"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "axum",
+ "botest-core",
+ "clap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "toml",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+]
+
+[[package]]
+name = "botest-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "botest-features",
+ "candle-core",
+ "candle-nn",
+ "ort",
+ "serde",
+ "serde_json",
+ "strsim",
+ "thiserror 2.0.20",
+ "tokenizers 0.23.2",
+ "toml",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "botest-eval"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "botest-core",
+ "clap",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "botest-features"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "pulldown-cmark",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "toml",
+ "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -2888,6 +2889,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokenizers"
 version = "0.22.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3172,6 +3179,15 @@ name = "unicode-ident"
 version = "1.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-normalization-alignments"

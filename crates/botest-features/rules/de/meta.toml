@@ -1,0 +1,41 @@
+# Deutsche Regeln für botest-features.
+# Alle Dateien in diesem Verzeichnis werden beim Laden zu einem Regelsatz zusammengeführt.
+
+[meta]
+lang = "de"
+name = "Deutsch"
+stopwords = ["der", "die", "das", "und", "ist", "nicht", "ein", "eine", "zu", "den", "mit", "sich", "des", "auf", "für", "im", "dem", "von", "auch", "es"]
+
+[segmentation]
+abbreviations = [
+  "z.", "b.", "d.", "h.", "u.", "a.", "o.", "ä.", "s.", "v.",
+  "z.b.", "d.h.", "u.a.", "o.ä.", "u.u.", "i.d.r.", "s.o.", "s.u.", "v.a.",
+  "bzw.", "ca.", "dr.", "prof.", "nr.", "vgl.", "evtl.", "ggf.", "inkl.", "exkl.",
+  "hr.", "fr.", "st.", "str.", "jh.", "jhd.", "mio.", "mrd.", "abs.", "art.",
+  "bspw.", "sog.", "tel.", "abb.", "bd.", "hrsg.", "geb.", "gest.", "min.", "max.",
+  "mind.", "zzgl.", "rd.", "sen.", "jun.", "dipl.", "ing.", "kap.", "anm.",
+  "jan.", "feb.", "febr.", "aug.", "sept.", "okt.", "nov.", "dez.",
+]
+# Nach "3." folgt in diesen Fällen kein Satzende ("am 3. Oktober", "im 19. Jahrhundert").
+ordinal_followers = [
+  "januar", "februar", "märz", "april", "mai", "juni", "juli", "august",
+  "september", "oktober", "november", "dezember",
+  "jahrhundert", "jahrhunderts", "jahrtausend", "platz", "mal", "auflage",
+  "kapitel", "stock", "etage", "klasse", "liga", "tag", "woche", "runde",
+]
+# Substantive sind großgeschrieben, darum hier aus.
+proper_noun_guard = false
+
+[weights]
+excess_vocab = 0.25
+triplet = 0.30
+contrastive_frame = 0.30
+emdash_density = 0.15
+sentence_length_uniformity = 0.20
+hedging_density = 0.15
+rhetorical_question_header = 0.35
+paragraph_length_uniformity = 0.10
+sycophantic_opener = 0.60
+chatbot_closer = 0.60
+filler_adverb = 0.12
+bullet_uniformity = 0.20

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Et tu, bot?</title>
+<style>
+:root {
+  --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b675f; --line: #e3dfd6; --card: #ffffff;
+  --light: #f3e7b3; --moderate: #f6c48a; --heavy: #ef8f7d; --accent: #2f5d50;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --fg: #ecebe7; --muted: #a09c93; --line: #2d2c29; --card: #1d1d1b;
+    --light: #5b5230; --moderate: #7a4e22; --heavy: #7d3226; --accent: #8fc1b0;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --fg: #ecebe7; --muted: #a09c93; --line: #2d2c29; --card: #1d1d1b;
+  --light: #5b5230; --moderate: #7a4e22; --heavy: #7d3226; --accent: #8fc1b0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 ui-serif, Georgia, serif; }
+main { max-width: 820px; margin: 0 auto; padding: 40px 16px 64px; }
+h1 { font: 600 28px/1.2 ui-sans-serif, system-ui, sans-serif; margin: 0 0 2px; }
+.tool { font: 500 14px ui-monospace, monospace; color: var(--muted); margin: 0 0 18px; letter-spacing: .02em; }
+.lede { color: var(--muted); margin: 0 0 24px; }
+textarea { width: 100%; min-height: 220px; padding: 14px; font: 15px/1.5 ui-serif, Georgia, serif; color: var(--fg);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+.row { display: flex; gap: 12px; align-items: center; margin: 12px 0 28px; flex-wrap: wrap; }
+button { font: 600 15px ui-sans-serif, system-ui, sans-serif; padding: 9px 18px; border-radius: 6px; border: 0;
+  background: var(--accent); color: var(--bg); cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+select { font: 14px ui-sans-serif, system-ui, sans-serif; padding: 7px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+.note { color: var(--muted); font: 13px ui-sans-serif, system-ui, sans-serif; }
+#verdict { font: 600 20px ui-sans-serif, system-ui, sans-serif; margin: 0 0 4px; }
+#verdict span { text-transform: capitalize; }
+#out { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+mark { color: inherit; border-radius: 3px; padding: 0 1px; cursor: help; }
+mark.light { background: var(--light); } mark.moderate { background: var(--moderate); } mark.heavy { background: var(--heavy); }
+#spans { list-style: none; padding: 0; margin: 16px 0 0; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+#spans li { border-top: 1px solid var(--line); padding: 10px 0; }
+#spans .lvl { font-weight: 600; text-transform: capitalize; margin-right: 6px; }
+#spans .sig { color: var(--muted); display: block; margin-top: 2px; }
+.legend { display: flex; gap: 14px; font: 13px ui-sans-serif, system-ui, sans-serif; color: var(--muted); margin: 10px 0 0; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+pre.install { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: 14px ui-monospace, monospace; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+.tile h3 { margin: 0 0 6px; font-size: 15px; }
+.tile code { font: 12.5px ui-monospace, monospace; }
+h2 { font: 600 18px ui-sans-serif, system-ui, sans-serif; margin: 44px 0 8px; }
+footer { margin-top: 48px; color: var(--muted); font: 14px ui-sans-serif, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Et tu, bot?</h1>
+  <p class="tool">botest</p>
+  <p class="lede">Paste a text. The sentences that read as generated get marked, and each mark names the pattern behind it.</p>
+
+  <textarea id="text" spellcheck="false" placeholder="Paste text here"></textarea>
+  <div class="row">
+    <button id="go">Check</button>
+    <select id="lang" aria-label="Language">
+      <option value="">Guess language</option>
+      <option value="en">English</option>
+      <option value="de">Deutsch</option>
+    </select>
+    <span class="note">Texts are scored in memory and dropped. Nothing is stored.</span>
+  </div>
+
+  <section id="result" hidden>
+    <p id="verdict">Level: <span></span></p>
+    <p class="note" id="notes"></p>
+    <div id="out"></div>
+    <div class="legend"><span><i style="background:var(--light)"></i>light</span><span><i style="background:var(--moderate)"></i>moderate</span><span><i style="background:var(--heavy)"></i>heavy</span></div>
+    <ul id="spans"></ul>
+  </section>
+
+  <h2>Install</h2>
+  <pre class="install">cargo install botest &amp;&amp; botest model fetch</pre>
+  <div class="tiles">
+    <div class="tile"><h3>MCP server</h3>Run <code>botest mcp</code> and point your agent at it. Score and gate come back as spans to rewrite.</div>
+    <div class="tile"><h3>Coding agent</h3>A hook calls <code>botest gate</code> on prose the agent writes and hands the worst spans back before you see them.</div>
+    <div class="tile"><h3>CI gate</h3><code>botest gate --max 0.4 README.md</code> exits 1 above the line. Fix the prose, keep the threshold.</div>
+  </div>
+
+  <footer>A measurement of the text, not evidence about a person.</footer>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function render(text, r) {
+  // Offsets are UTF-8 byte offsets; slice the encoded bytes.
+  const bytes = enc.encode(text);
+  let html = "", pos = 0;
+  for (const s of r.spans) {
+    if (s.start < pos || s.level === "clean") continue;
+    html += esc(dec.decode(bytes.slice(pos, s.start)));
+    const title = s.hits.map((h) => h.signal + ": " + h.reason).join("\n") || "model signal only";
+    html += '<mark class="' + s.level + '" title="' + esc(title) + '">' + esc(dec.decode(bytes.slice(s.start, s.end))) + "</mark>";
+    pos = s.end;
+  }
+  html += esc(dec.decode(bytes.slice(pos)));
+  $("#out").innerHTML = html;
+  $("#verdict span").textContent = r.doc.level;
+  $("#notes").textContent = r.notes.join(". ");
+  const list = $("#spans");
+  list.innerHTML = "";
+  for (const i of r.summary.worst_spans) {
+    const s = r.spans[i];
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="lvl">' + s.level + "</span>" + esc(s.text) +
+      '<span class="sig">' + esc(s.hits.map((h) => h.reason).join("; ") || "model signal only") + "</span>";
+    list.appendChild(li);
+  }
+  $("#result").hidden = false;
+}
+
+$("#go").addEventListener("click", async () => {
+  const text = $("#text").value;
+  if (!text.trim()) return;
+  $("#go").disabled = true;
+  try {
+    const body = { text };
+    if ($("#lang").value) body.lang = $("#lang").value;
+    const res = await fetch("score", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    render(text, r);
+  } catch (e) {
+    $("#result").hidden = false;
+    $("#verdict span").textContent = "error";
+    $("#notes").textContent = String(e.message || e);
+    $("#out").textContent = "";
+    $("#spans").innerHTML = "";
+  } finally {
+    $("#go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

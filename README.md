@@ -1,4 +1,4 @@
-# bloat-clearing
+# botest
 
 A local prose critic. It reads a draft, marks the sentences that read generic or formulaic, names the pattern behind each mark and returns byte offsets, so whoever is writing can fix those sentences and leave the rest alone. That writer might be a person, a coding agent or a CI job.
 
@@ -9,22 +9,22 @@ A false positive here costs one unneeded rewrite. That is the whole reason this 
 ## Install
 
 ```sh
-cargo install --path crates/bloat-clearing
-bloat-clearing model fetch
+cargo install --path crates/botest
+botest model fetch
 ```
 
-`model fetch` downloads the stage 1 placeholder model (about 130 MB) into `~/.cache/bloat-clearing` and checks each file against a pinned SHA-256. Without it, pass `--no-model` and the rule layer runs alone.
+`model fetch` downloads the stage 1 placeholder model (about 130 MB) into `~/.cache/botest` and checks each file against a pinned SHA-256. Without it, pass `--no-model` and the rule layer runs alone.
 
 ## Use
 
 ```sh
-echo "Great question! Let's delve into it." | bloat-clearing score --lang en
-bloat-clearing report draft.md            # readable, with the worst spans first
-bloat-clearing gate --max 0.4 README.md   # exit 1 above the line
-bloat-clearing rerank a.md b.md c.md      # least generic first
-bloat-clearing diff draft.md polished.md  # edit ratio and both scores
-bloat-clearing serve                      # same JSON over HTTP on 127.0.0.1:8177
-bloat-clearing mcp                        # MCP server on stdio
+echo "Great question! Let's delve into it." | botest score --lang en
+botest report draft.md            # readable, with the worst spans first
+botest gate --max 0.4 README.md   # exit 1 above the line
+botest rerank a.md b.md c.md      # least generic first
+botest diff draft.md polished.md  # edit ratio and both scores
+botest serve                      # same JSON over HTTP on 127.0.0.1:8177
+botest mcp                        # MCP server on stdio
 ```
 
 `report` also answers to `candidly`. Every command takes `--lang`, `--format markdown|plain` and `--json` where the default output is text.
@@ -53,7 +53,7 @@ Offsets count bytes into the original input. The report also carries per-paragra
 
 ## Signals
 
-The rule layer is deterministic and needs no model. Word lists, patterns and thresholds live in TOML under `crates/bloat-clearing-features/rules/<lang>/`, so adding a language means adding data files.
+The rule layer is deterministic and needs no model. Word lists, patterns and thresholds live in TOML under `crates/botest-features/rules/<lang>/`, so adding a language means adding data files.
 
 | signal | fires on |
 |---|---|
@@ -85,9 +85,9 @@ The placeholder's calibration is hand-set and every report says `calibrated: fal
 
 ## Surfaces
 
-- **MCP server.** `bloat-clearing mcp` exposes `score`, `gate` and `rerank`. Point a coding agent at it and have it rewrite the spans it gets back.
-- **CI gate.** `bloat-clearing gate --max 0.4 docs/*.md` fails the job above the line. This README runs through it in CI, and when it fails we fix the prose and keep the threshold.
-- **HTTP.** `bloat-clearing serve` answers `POST /score`, `/gate`, `/rerank` and `/diff`, with `GET /health` for the model and calibration versions. It keeps no text, logs no request bodies and limits requests per IP. `GET /` serves a small demo page.
+- **MCP server.** `botest mcp` exposes `score`, `gate` and `rerank`. Point a coding agent at it and have it rewrite the spans it gets back.
+- **CI gate.** `botest gate --max 0.4 docs/*.md` fails the job above the line. This README runs through it in CI, and when it fails we fix the prose and keep the threshold.
+- **HTTP.** `botest serve` answers `POST /score`, `/gate`, `/rerank` and `/diff`, with `GET /health` for the model and calibration versions. It keeps no text, logs no request bodies and limits requests per IP. `GET /` serves a small demo page.
 
 ## Training
 
@@ -97,7 +97,7 @@ The placeholder's calibration is hand-set and every report says `calibrated: fal
 
 ```sh
 cargo test --workspace            # parity runs when the model is on disk
-bloat-clearing model fetch && cargo test -p bloat-clearing-core --test parity
+botest model fetch && cargo test -p botest-core --test parity
 eval/run.sh                       # rebuilds eval/RESULTS.md
 ```
 

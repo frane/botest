@@ -13,7 +13,7 @@ The numbers that count. Nothing in this set was available to training:
 Model: round 5, mmBERT-small with a four-level token head, Q8_0 through the shipped
 Rust path. Reproduce with:
 
-    ./target/release/bloat-clearing-eval --model-dir training/runs/v1/r4/model \
+    ./target/release/botest-eval --model-dir training/runs/v1/r4/model \
       --calibration training/runs/v1/r4/model/calibration.json \
       --data training/runs/v1/heldout/test.jsonl --gates
 

@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 ROUND="$1"; FLAVOR="${2:-a100-large}"; N="${ROUND#r}"
 CONFIG="${3:-configs/v1_round$N.yaml}"
 DATA="$(python3 -c "import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))['out'])" "$CONFIG")"
-REPO="${BLOAT_CLEARING_WORK_REPO:-fbandov/bloat-clearing-work}"
-uv run python -m bloat_clearing_training.build "$CONFIG"
+REPO="${BOTEST_WORK_REPO:-fbandov/botest-work}"
+uv run python -m botest_training.build "$CONFIG"
 tmp="$(mktemp -d)"; rsync -a --exclude __pycache__ src configs pyproject.toml "$tmp/"
 hf upload "$REPO" "$tmp" code --repo-type dataset
 hf upload "$REPO" "$DATA" "$DATA" --repo-type dataset

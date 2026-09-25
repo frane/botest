@@ -1,4 +1,4 @@
-# bloat-clearing smoke eval
+# botest smoke eval
 
 Smoke test on 168 fixture paragraphs (84 human, 84 generated) and 44 polished pairs. Not a benchmark: the set is small, hand-assembled and shares its authors with the rules. It checks that the pipeline runs end to end and moves in the expected direction.
 

@@ -21,7 +21,7 @@ and the data a stage needs. The job downloads it, runs the stage, and uploads th
 stage's outputs back under the same paths.
 
     hf jobs uv run training/hf_jobs/stage.py --flavor a100-large --secrets HF_TOKEN --timeout 4h \
-        -- --repo fbandov/bloat-clearing-work --stage train --round r0 --data runs/v1/data_round0
+        -- --repo fbandov/botest-work --stage train --round r0 --data runs/v1/data_round0
 
 Stages:
     train   train, calibrate and export one round; uploads runs/v1/<round>/{ckpt,model,calibration.json}
@@ -72,12 +72,12 @@ def main() -> None:
     if args.stage == "train":
         data = str(work / args.data)
         out = run / args.round
-        subprocess.run([*py, "bloat_clearing_training.train", "--data", data, "--out", str(out / "ckpt"), "--base", args.base,
+        subprocess.run([*py, "botest_training.train", "--data", data, "--out", str(out / "ckpt"), "--base", args.base,
                         *args.train_args.split()], check=True, env=env)
-        subprocess.run([*py, "bloat_clearing_training.calibrate", "--ckpt", str(out / "ckpt"), "--data", data,
+        subprocess.run([*py, "botest_training.calibrate", "--ckpt", str(out / "ckpt"), "--data", data,
                         "--out", str(out / "calibration.json"), "--version", f"v1-{args.round}"], check=True, env=env)
-        subprocess.run([*py, "bloat_clearing_training.export", "--base", args.base, "--from-checkpoint", str(out / "ckpt"),
-                        "--out", str(out / "model"), "--name", f"mmbert-bloat-v1-{args.round}"], check=True, env=env)
+        subprocess.run([*py, "botest_training.export", "--base", args.base, "--from-checkpoint", str(out / "ckpt"),
+                        "--out", str(out / "model"), "--name", f"mmbert-botest-v1-{args.round}"], check=True, env=env)
         (out / "model" / "calibration.json").write_bytes((out / "calibration.json").read_bytes())
         api.upload_folder(repo_id=args.repo, repo_type="dataset", folder_path=str(out), path_in_repo=f"runs/v1/{args.round}")
     else:
@@ -85,7 +85,7 @@ def main() -> None:
         prev = work / "runs" / "v1" / args.round
         (run / "mine").mkdir(parents=True, exist_ok=True)
         for src in args.mine_sources.split(","):
-            subprocess.run([*py, "bloat_clearing_training.mine", "--ckpt", str(prev / "ckpt"), "--calibration",
+            subprocess.run([*py, "botest_training.mine", "--ckpt", str(prev / "ckpt"), "--calibration",
                             str(prev / "calibration.json"), "--source", src, "--limit", str(args.mine_limit), "--seed", str(n),
                             "--out", str(run / "mine" / f"round{n}_{src}.jsonl")], check=True, env=env)
         api.upload_folder(repo_id=args.repo, repo_type="dataset", folder_path=str(run / "mine"), path_in_repo="runs/v1/mine")

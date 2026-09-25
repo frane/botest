@@ -15,7 +15,7 @@ DRY=1 ./run.sh v1     # the real plan, printing generation estimates only
 3. `train` fine-tunes mmBERT with a four-level token head. The default loss adapts Laya's RLCD loop (NandhaKishorM/laya, Apache-2.0) to tokens. `--loss ordinal` is the fallback the spec names.
 4. `calibrate` fits temperature and level thresholds per language on validation data and writes the calibration JSON.
 5. `export` writes the model directory for the Candle scorer.
-6. The Rust `bloat-clearing-eval --gates` measures the shipped path (Candle, Q8_0) on the test split: ECE per language, sentence AUROC, and false positives per domain.
+6. The Rust `botest-eval --gates` measures the shipped path (Candle, Q8_0) on the test split: ECE per language, sentence AUROC, and false positives per domain.
 7. `mine` scores large human corpora and keeps what the model wrongly flags. `gen --mode mirror` writes generated counterparts of those documents, and the next round trains on both. The plan runs two rounds.
 
 Legal and expository human text (Federal Register, EUR-Lex, Wikipedia) are hard negatives from the first round, not something mining finds later.

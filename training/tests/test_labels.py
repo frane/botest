@@ -1,4 +1,4 @@
-from bloat_clearing_training.labels import changed_char_spans, level_for_edit_ratio, onehot, token_targets, word_edit_ratio
+from botest_training.labels import changed_char_spans, level_for_edit_ratio, onehot, token_targets, word_edit_ratio
 
 
 def test_onehot_smoothing_sums_to_one():

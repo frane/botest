@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::Context;
-use bloat_clearing_core::features::{Analyzer, FAMILIES, Format, Lang};
-use bloat_clearing_core::{Calibration, Engine, Level, Options, Scorer, edit};
+use botest_core::features::{Analyzer, FAMILIES, Format, Lang};
+use botest_core::{Calibration, Engine, Level, Options, Scorer, edit};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 struct Args {
     #[arg(long, default_value = "fixtures")]
     fixtures: PathBuf,
-    #[arg(long, env = "BLOAT_CLEARING_MODEL_DIR")]
+    #[arg(long, env = "BOTEST_MODEL_DIR")]
     model_dir: Option<PathBuf>,
     #[arg(long)]
     no_model: bool,
@@ -134,8 +134,8 @@ fn scorer(dir: &Path) -> anyhow::Result<Box<dyn Scorer>> {
     if manifest.get("format").and_then(|v| v.as_str()) == Some("candle-modernbert-token") {
         #[cfg(feature = "candle")]
         {
-            use bloat_clearing_core::candle::{CandleScorer, Precision};
-            let p = match std::env::var("BLOAT_CLEARING_QUANT").as_deref() {
+            use botest_core::candle::{CandleScorer, Precision};
+            let p = match std::env::var("BOTEST_QUANT").as_deref() {
                 Ok("f32") => Precision::F32,
                 _ => Precision::Q8_0,
             };
@@ -145,7 +145,7 @@ fn scorer(dir: &Path) -> anyhow::Result<Box<dyn Scorer>> {
         anyhow::bail!("built without candle");
     }
     #[cfg(feature = "onnx")]
-    return Ok(Box::new(bloat_clearing_core::onnx::OnnxScorer::load(dir)?));
+    return Ok(Box::new(botest_core::onnx::OnnxScorer::load(dir)?));
     #[cfg(not(feature = "onnx"))]
     anyhow::bail!("built without onnx")
 }
@@ -200,7 +200,7 @@ fn main() -> anyhow::Result<()> {
 
     let model_dir = args.model_dir.clone().unwrap_or_else(|| {
         PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-            .join(".cache/bloat-clearing/models/placeholder-roberta-int8")
+            .join(".cache/botest/models/placeholder-roberta-int8")
     });
     let model = if args.no_model || !model_dir.join("model.toml").exists() { None } else { Some(scorer(&model_dir)?) };
     let model_name =
@@ -268,7 +268,7 @@ fn main() -> anyhow::Result<()> {
 
     let n_h = docs.iter().filter(|d| d.label == "human").count();
     let n_l = docs.len() - n_h;
-    println!("# bloat-clearing smoke eval\n");
+    println!("# botest smoke eval\n");
     println!(
         "Smoke test on {} fixture paragraphs ({n_h} human, {n_l} generated) and {} polished pairs. \
          Not a benchmark: the set is small, hand-assembled and shares its authors with the rules. \
@@ -427,7 +427,7 @@ fn main() -> anyhow::Result<()> {
                 }
                 // The fixtures carry character offsets; sentences carry byte offsets.
                 let char_at = |b: usize| d.text[..b].chars().count();
-                let overlaps = |spans: &[Vec<usize>], s: &bloat_clearing_core::SentenceScore| {
+                let overlaps = |spans: &[Vec<usize>], s: &botest_core::SentenceScore| {
                     let (a, b) = (char_at(s.start), char_at(s.end));
                     let inside: usize = spans.iter().map(|r| b.min(r[1]).saturating_sub(a.max(r[0]))).sum();
                     inside * 2 > b - a
@@ -437,7 +437,7 @@ fn main() -> anyhow::Result<()> {
                     if overlaps(&d.ai_spans, s) { e.0.push(s.score) } else { e.1.push(s.score) }
                 }
                 // The inserted run must stand out from its host in the expected direction.
-                let (ins, host): (Vec<&bloat_clearing_core::SentenceScore>, Vec<_>) =
+                let (ins, host): (Vec<&botest_core::SentenceScore>, Vec<_>) =
                     sents.iter().partition(|s| overlaps(&d.inserted_spans, s));
                 if let (Some(i), false) = (ins.iter().map(|s| s.score).fold(None::<f32>, |m, x| Some(m.map_or(x, |m: f32| m.max(x)))), host.is_empty()) {
                     let worst_host = host.iter().map(|s| s.score).fold(f32::NEG_INFINITY, f32::max);

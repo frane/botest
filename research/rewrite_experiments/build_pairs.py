@@ -21,7 +21,7 @@ import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).parent
-BIN = HERE.parent.parent / "target" / "release" / "bloat-clearing"
+BIN = HERE.parent.parent / "target" / "release" / "botest"
 
 
 def main() -> None:

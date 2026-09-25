@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "training" / "src"))
 
-from bloat_clearing_training.sources import HELDOUT_SE_SITES, _clean, _parquet, _se_site  # noqa: E402
+from botest_training.sources import HELDOUT_SE_SITES, _clean, _parquet, _se_site  # noqa: E402
 
 HERE = Path(__file__).parent
 HELDOUT = Path(__file__).resolve().parents[2] / "training" / "runs" / "v1" / "heldout" / "test.jsonl"

@@ -9,7 +9,7 @@ Two arms over the same draft, rewritten by the same model in one pass:
     guided     the draft plus the flagged spans and their named reasons, with an
                instruction to rewrite only those spans
 
-The only difference between the arms is whether bloat-clearing's feedback was in
+The only difference between the arms is whether botest's feedback was in
 the prompt, so a blind preference between them measures the feedback, not the
 second pass. Writes pairs.jsonl in the blind-page shape plus a hidden key.
 
@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).parent
-BIN = HERE.parent.parent / "target" / "release" / "bloat-clearing"
+BIN = HERE.parent.parent / "target" / "release" / "botest"
 
 CONTROL = "Improve this paragraph. Return only the paragraph.\n\n{text}"
 GUIDED = (

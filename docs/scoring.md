@@ -1,6 +1,6 @@
 # Scoring
 
-This file is the definition. The code in `crates/bloat-clearing-core/src/lib.rs` (`Engine::fuse`) implements it, and a change to one without the other is a bug.
+This file is the definition. The code in `crates/botest-core/src/lib.rs` (`Engine::fuse`) implements it, and a change to one without the other is a bug.
 
 All scores lie in [0, 1]. Higher means more generic.
 

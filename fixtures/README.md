@@ -38,4 +38,4 @@ Human paragraphs (every fourth from each language, 22 in all) and a model's revi
 - `polish`: "Please polish this paragraph to improve clarity and flow. Keep the meaning and the language."
 - `rewrite`: "Rewrite this paragraph in clear, modern prose for today's readers. Keep the meaning and the language."
 
-`pairs.jsonl` holds both texts, the pass, and the edit ratios computed by `bloat-clearing-eval --write-pairs` with the same code as `bloat-clearing diff`: word-level Levenshtein ratio, character-level Levenshtein ratio and Jaccard distance over word sets.
+`pairs.jsonl` holds both texts, the pass, and the edit ratios computed by `botest-eval --write-pairs` with the same code as `botest diff`: word-level Levenshtein ratio, character-level Levenshtein ratio and Jaccard distance over word sets.

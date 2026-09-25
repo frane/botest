@@ -13,7 +13,7 @@ Models and data this repository downloads or bundles, with licences and pinned v
 | architecture | RoBERTa-base sequence classifier, 2 labels, 512 tokens |
 | licence | MIT |
 | language | English |
-| manifest | `crates/bloat-clearing/models/placeholder.toml` (SHA-256 per file) |
+| manifest | `crates/botest/models/placeholder.toml` (SHA-256 per file) |
 
 This is a stand-in. It classifies whole sequences, so the scorer runs it on sentence windows and gives every token in a sentence the same score. Slice 3 replaces it with a trained mmBERT token-level model under Candle.
 
@@ -30,11 +30,11 @@ Two properties of the int8 build, measured with `parity/quant_drift.py` on the e
 | architecture | ModernBERT: 22 layers, hidden 384, 6 heads, sliding-window attention of 128 on two of every three layers, rotary positions |
 | head | ModernBERT token classification head, four outputs (clean, light, moderate, heavy) |
 | runtime | Candle 0.11, pure Rust; linear layers Q8_0 through `QMatMul`, everything else f32 |
-| format | `training/src/bloat_clearing_training/export.py` writes the directory the scorer loads |
+| format | `training/src/botest_training/export.py` writes the directory the scorer loads |
 
 `jhu-clsp/mmBERT-base` is the spec's first choice. The pipeline starts with small and moves to base only if small measurably fails the gates.
 
-Parity, measured by `crates/bloat-clearing-core/tests/parity.rs` on `parity/reference_texts.jsonl` plus one 462-token text that crosses the sliding window:
+Parity, measured by `crates/botest-core/tests/parity.rs` on `parity/reference_texts.jsonl` plus one 462-token text that crosses the sliding window:
 
 - Rust f32 against PyTorch f32: max abs logit difference 2.2e-4.
 - Rust with Q8_0-rounded weights against PyTorch with the same rounding: 1.0e-4.

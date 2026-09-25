@@ -6,7 +6,7 @@
 #
 # Environment:
 #   BASE                  base encoder (default jhu-clsp/mmBERT-small; base only if small measurably fails)
-#   BLOAT_CLEARING_S3     optional s3://bucket/prefix; artefacts are synced there after each stage
+#   BOTEST_S3     optional s3://bucket/prefix; artefacts are synced there after each stage
 #   S3_ENDPOINT           optional endpoint for S3-compatible storage (R2, B2, MinIO)
 #   OPENROUTER_API_KEY    needed only for the gen stages of v1
 set -euo pipefail
@@ -15,24 +15,24 @@ PLAN="${1:?usage: run.sh smoke|v1}"
 BASE="${BASE:-jhu-clsp/mmBERT-small}"
 RUN="runs/$PLAN"
 REPO="$(cd .. && pwd)"
-py() { uv run python -m "bloat_clearing_training.$@"; }
+py() { uv run python -m "botest_training.$@"; }
 
 sync_s3() {
-  [ -n "${BLOAT_CLEARING_S3:-}" ] || return 0
-  aws s3 sync "$RUN" "$BLOAT_CLEARING_S3/$PLAN" ${S3_ENDPOINT:+--endpoint-url "$S3_ENDPOINT"} --exclude "*/data/*.jsonl"
+  [ -n "${BOTEST_S3:-}" ] || return 0
+  aws s3 sync "$RUN" "$BOTEST_S3/$PLAN" ${S3_ENDPOINT:+--endpoint-url "$S3_ENDPOINT"} --exclude "*/data/*.jsonl"
 }
 
 train_round() {  # $1 = round name, $2 = data dir, rest = extra train args
   local r="$1" data="$2"; shift 2
   py train --data "$data" --out "$RUN/$r/ckpt" --base "$BASE" "$@"
   py calibrate --ckpt "$RUN/$r/ckpt" --data "$data" --out "$RUN/$r/calibration.json" --version "$PLAN-$r"
-  py export --base "$BASE" --from-checkpoint "$RUN/$r/ckpt" --out "$RUN/$r/model" --name "mmbert-bloat-$PLAN-$r"
+  py export --base "$BASE" --from-checkpoint "$RUN/$r/ckpt" --out "$RUN/$r/model" --name "mmbert-botest-$PLAN-$r"
   cp "$RUN/$r/calibration.json" "$RUN/$r/model/calibration.json"
-  (cd "$REPO" && cargo build --release -q -p bloat-clearing-eval && ./target/release/bloat-clearing-eval \
+  (cd "$REPO" && cargo build --release -q -p botest-eval && ./target/release/botest-eval \
       --model-dir "training/$RUN/$r/model" --calibration "training/$RUN/$r/calibration.json" \
       --data "training/$data/test.jsonl" --gates) > "$RUN/$r/METRICS.md"
   # Out of distribution: the repository fixtures (2026 generators, public-domain human text).
-  (cd "$REPO" && ./target/release/bloat-clearing-eval --model-dir "training/$RUN/$r/model" \
+  (cd "$REPO" && ./target/release/botest-eval --model-dir "training/$RUN/$r/model" \
       --calibration "training/$RUN/$r/calibration.json" --gates) > "$RUN/$r/METRICS_fixtures.md"
   cat "$RUN/$r/METRICS.md"
   sync_s3

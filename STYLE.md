@@ -1,6 +1,6 @@
 # Style
 
-Rules for everything this project writes: README, docs, tool descriptions, report strings, commit messages and the demo page. The feature layer checks most of them, and CI runs the README through `bloat-clearing gate`.
+Rules for everything this project writes: README, docs, tool descriptions, report strings, commit messages and the demo page. The feature layer checks most of them, and CI runs the README through `botest gate`.
 
 ## The rules
 
