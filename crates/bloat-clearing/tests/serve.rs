@@ -41,14 +41,6 @@ fn endpoints() {
     assert_eq!(s, 200);
     assert_eq!(v["pass"], false);
 
-    let (s, v) = post(
-        &base,
-        "/rerank",
-        json!({ "candidates": [{ "text": "We delve into it." }, { "text": "The kettle boiled." }], "lang": "en" }),
-    );
-    assert_eq!(s, 200);
-    assert_eq!(v["winner"], 1);
-
     let (s, v) = post(&base, "/diff", json!({ "a": "The cat sat.", "b": "The cat sat down.", "lang": "en" }));
     assert_eq!(s, 200);
     assert!(v["edit"]["word_levenshtein_ratio"].as_f64().unwrap() > 0.0);
@@ -63,7 +55,7 @@ fn endpoints() {
     assert_eq!(v["stores_text"], false);
     assert_eq!(v["model"]["name"], "none");
     let page = ureq::get(format!("{base}/")).call().unwrap().body_mut().read_to_string().unwrap();
-    assert!(page.contains("Writing feedback, not evidence."));
+    assert!(page.contains("A measurement of the text"));
 }
 
 #[test]

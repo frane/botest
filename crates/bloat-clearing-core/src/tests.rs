@@ -76,33 +76,6 @@ fn gate_threshold() {
 }
 
 #[test]
-fn rerank_prefers_less_generic() {
-    let e = engine(None);
-    let c = |t: &str| Candidate { id: None, text: t.into(), quality: None };
-    let out = e
-        .rerank(
-            &[c("Great question! It delves into the realm of synergy."), c(LONG_CLEAN), c("We delve into it.")],
-            0.0,
-            None,
-            &en(),
-        )
-        .unwrap();
-    assert_eq!(out.winner, 1);
-    assert_eq!(out.ranking.len(), 3);
-    assert_eq!(out.ranking.last().unwrap().index, 0);
-}
-
-#[test]
-fn rerank_quality_bar_and_weight() {
-    let e = engine(None);
-    let c = |t: &str, q: f32| Candidate { id: Some(format!("q{q}")), text: t.into(), quality: Some(q) };
-    let cands = [c(LONG_CLEAN, 0.1), c("We delve into it.", 0.9)];
-    assert_eq!(e.rerank(&cands, 0.0, Some(0.5), &en()).unwrap().winner, 1);
-    assert_eq!(e.rerank(&cands, 0.0, None, &en()).unwrap().winner, 0);
-    assert!(e.rerank(&[Candidate { id: None, text: "x".into(), quality: None }], 0.5, None, &en()).is_err());
-}
-
-#[test]
 fn diff_reports_both() {
     let d = engine(None).diff(LONG_CLEAN, "We delve into it.", &en()).unwrap();
     assert!(d.edit.word_levenshtein_ratio > 0.5);

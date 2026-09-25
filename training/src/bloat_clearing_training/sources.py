@@ -330,6 +330,7 @@ def arxiv_2021(limit: int, seed: int) -> Iterator[dict]:
             "domain": "technical",
             "source": "arxiv_abstracts_2021",
             "model": "",
+            "dated": "<=2021 (dataset cutoff)",
             "text": text,
         }
         n += 1
@@ -355,7 +356,106 @@ def stackexchange_pre2022(limit: int, seed: int) -> Iterator[dict]:
             "domain": "forum",
             "source": "stackexchange_pre2022",
             "model": "",
+            "dated": str(r.get("created", ""))[:10],
             "text": body,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def _se_site(r: dict) -> str:
+    m = r.get("metadata")
+    if isinstance(m, str):
+        import ast
+
+        try:
+            m = ast.literal_eval(m)
+        except (ValueError, SyntaxError):
+            return ""
+    return (m or {}).get("site", "") if isinstance(m, dict) else ""
+
+
+# Sites whose posts make up the frozen held-out forum set. Training never draws from them.
+HELDOUT_SE_SITES = {"stackoverflow.com", "superuser.com", "serverfault.com", "askubuntu.com", "unix.stackexchange.com"}
+
+
+def stackexchange_train(limit: int, seed: int) -> Iterator[dict]:
+    """Stack Exchange posts written before 2022, from sites outside the frozen held-out
+    set (common-pile/stackexchange, CC-BY-SA). Forum prose for training: the held-out
+    forum false-positive rate is 28% because no forum writing was in training."""
+    ds = _parquet("common-pile/stackexchange", "default", "train", seed + 101, 10_000)
+    n = 0
+    for r in ds:
+        created = str(r.get("created", ""))
+        if not created.startswith(("2008", "2009", "201", "2020", "2021")):
+            continue
+        site = _se_site(r)
+        if not site or site in HELDOUT_SE_SITES:
+            continue
+        body = _clean((r["text"] or "").split("\n", 1)[-1])
+        if not _ok(body, 50, 400) or "```" in body:
+            continue
+        yield {
+            "id": "setrain-" + str(r["id"]),
+            "group": "setrain-" + str(r["id"]),
+            "lang": "en",
+            "label": "human",
+            "domain": "forum",
+            "source": f"stackexchange_train/{site}",
+            "model": "",
+            "dated": created[:10],
+            "text": body,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def reddit_tldr(limit: int, seed: int) -> Iterator[dict]:
+    """Reddit posts from the Webis-TLDR-17 corpus (webis/tldr-17, CC-BY-4.0), crawled
+    from submissions up to 2016. Conversational human prose, pre-2022 by construction."""
+    ds = _parquet("webis/tldr-17", "default", "train", seed + 202, 20_000)
+    n = 0
+    for r in ds:
+        text = _clean(r.get("content") or r.get("body") or "")
+        if not _ok(text, 50, 400):
+            continue
+        yield {
+            "id": "tldr-" + str(r["id"]),
+            "group": "tldr-" + str(r["id"]),
+            "lang": "en",
+            "label": "human",
+            "domain": "forum",
+            "source": "webis_tldr17/" + str(r.get("subreddit", "")),
+            "model": "",
+            "dated": "<=2016 (corpus crawl)",
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+def ubuntu_dialogue(limit: int, seed: int) -> Iterator[dict]:
+    """Ubuntu Dialogue turns (sedthh/ubuntu_dialogue_qa), IRC logs from 2004 to 2015.
+    Short conversational human text, pre-2022 by construction."""
+    ds = _parquet("sedthh/ubuntu_dialogue_qa", "default", "train", seed + 303, 5_000)
+    n = 0
+    for i, r in enumerate(ds):
+        text = _clean(f"{r['INSTRUCTION']} {r['RESPONSE']}")
+        if not _ok(text, 40, 300):
+            continue
+        yield {
+            "id": f"ubuntu-{i}",
+            "group": f"ubuntu-{i}",
+            "lang": "en",
+            "label": "human",
+            "domain": "conversational",
+            "source": "ubuntu_dialogue",
+            "model": "",
+            "dated": "2004 to 2015 (IRC logs)",
+            "text": text,
         }
         n += 1
         if n >= limit:
@@ -378,6 +478,9 @@ def essay_mill(limit: int, seed: int) -> Iterator[dict]:
                 "domain": "essay_template",
                 "source": "ivypanda_essays",
                 "model": "",
+                # No per-row dates and the dump was uploaded in January 2023, after
+                # generated text entered essay sites. Provenance unverified.
+                "dated": "unknown",
                 "text": p,
             }
             n += 1
@@ -466,7 +569,7 @@ def jsonl(path: str) -> Callable[[int, int], Iterator[dict]]:
 
 
 SOURCES: dict[str, Source] = {
-    "raid": Source("raid", "MIT", "human side mixes pre- and post-2022 text (for example 2023 abstracts)", raid),
+    "raid": Source("raid", "MIT", "PARTLY UNVERIFIED: human side mixes pre- and post-2022 text (2023 abstracts seen)", raid),
     "raid_adversarial": Source(
         "raid_adversarial",
         "MIT",
@@ -482,14 +585,24 @@ SOURCES: dict[str, Source] = {
     "wiki_de": Source(
         "wiki_de",
         "CC-BY-SA",
-        "2023-11 snapshot: lead paragraphs, which mostly predate 2022 but are not guaranteed to",
+        "PARTLY UNVERIFIED: 2023-11 snapshot, lead paragraphs, most predate 2022 but no per-row date",
         lambda l, s: wikipedia_2021(l, s, "de"),
     ),
     "gutenberg_en": Source("gutenberg_en", "public domain", "books published before 1929", lambda l, s: gutenberg(l, s, "en")),
     "gutenberg_de": Source("gutenberg_de", "public domain", "authors dead more than 70 years", lambda l, s: gutenberg(l, s, "de")),
+    "stackexchange_train": Source(
+        "stackexchange_train", "CC-BY-SA", "posts created before 2022, sites outside the frozen held-out set", stackexchange_train
+    ),
+    "reddit_tldr": Source("reddit_tldr", "CC-BY-4.0", "Reddit submissions up to 2016 (Webis-TLDR-17)", reddit_tldr),
+    "ubuntu_dialogue": Source("ubuntu_dialogue", "see dataset card", "IRC logs 2004 to 2015", ubuntu_dialogue),
     "arxiv_2021": Source("arxiv_2021", "arXiv terms", "submissions up to 2021", arxiv_2021),
     "stackexchange_pre2022": Source("stackexchange_pre2022", "CC-BY-SA", "posts created before 2022", stackexchange_pre2022),
-    "essay_mill": Source("essay_mill", "see dataset card", "essay site, pre-2023", essay_mill),
+    "essay_mill": Source(
+        "essay_mill",
+        "see dataset card",
+        "UNVERIFIED: no per-row dates, dump uploaded 2023-01, so it may contain generated essays",
+        essay_mill,
+    ),
     "raid_test": Source("raid_test", "MIT", "RAID test split, same generator families as its train split", raid_test),
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }

@@ -3,7 +3,7 @@
 use std::io::{BufRead, Write};
 
 use bloat_clearing_core::features::{Format, Lang};
-use bloat_clearing_core::{Candidate, Engine, Error, Options};
+use bloat_clearing_core::{Engine, Error, Options};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -51,34 +51,6 @@ pub fn tools() -> Value {
                 "required": ["text"]
             },
             "annotations": { "readOnlyHint": true, "idempotentHint": true, "openWorldHint": false }
-        },
-        {
-            "name": "rerank",
-            "title": "Rank drafts",
-            "description": copy::TOOL_RERANK,
-            "inputSchema": {
-                "type": "object",
-                "properties": with_common(json!({
-                    "candidates": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 32,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "id": { "type": "string" },
-                                "text": { "type": "string" },
-                                "quality": { "type": "number", "minimum": 0, "maximum": 1, "description": "Your own quality score for this draft." }
-                            },
-                            "required": ["text"]
-                        }
-                    },
-                    "quality_weight": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Weight of the quality scores in the ranking." },
-                    "min_quality": { "type": "number", "minimum": 0, "maximum": 1, "description": "Drafts below this quality rank last." }
-                })),
-                "required": ["candidates"]
-            },
-            "annotations": { "readOnlyHint": true, "idempotentHint": true, "openWorldHint": false }
         }
     ])
 }
@@ -113,17 +85,6 @@ struct GateArgs {
     c: Common,
 }
 
-#[derive(Deserialize)]
-struct RerankArgs {
-    candidates: Vec<Candidate>,
-    #[serde(default)]
-    quality_weight: f32,
-    #[serde(default)]
-    min_quality: Option<f32>,
-    #[serde(flatten)]
-    c: Common,
-}
-
 /// The result of a tool call: structured JSON plus the same JSON as text.
 fn tool_result(v: Result<Value, String>) -> Value {
     match v {
@@ -149,14 +110,6 @@ fn call_tool(engine: &Engine, name: &str, args: Value) -> Value {
             .map(|r| serde_json::to_value(r).unwrap_or_default()),
         "gate" => parse::<GateArgs>(args)
             .and_then(|a| engine.gate(&a.text, a.max.unwrap_or(0.4), &a.c.options()).map_err(core))
-            .map(|r| serde_json::to_value(r).unwrap_or_default()),
-        "rerank" => parse::<RerankArgs>(args)
-            .and_then(|a| {
-                if a.candidates.len() > 32 {
-                    return Err("at most 32 candidates per call".into());
-                }
-                engine.rerank(&a.candidates, a.quality_weight, a.min_quality, &a.c.options()).map_err(core)
-            })
             .map(|r| serde_json::to_value(r).unwrap_or_default()),
         other => Err(format!("unknown tool `{other}`")),
     };
@@ -241,7 +194,7 @@ mod tests {
         let list = handle(&e, &json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).unwrap();
         let names: Vec<&str> =
             list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["score", "gate", "rerank"]);
+        assert_eq!(names, ["score", "gate"]);
         let call = handle(&e, &json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"score","arguments":{"text":"We delve into the realm of synergy.","lang":"en"}}})).unwrap();
         let sc = &call["result"]["structuredContent"];
         assert_eq!(call["result"]["isError"], false);

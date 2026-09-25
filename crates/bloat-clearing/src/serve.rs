@@ -14,7 +14,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bloat_clearing_core::features::{Format, Lang};
-use bloat_clearing_core::{Candidate, Engine, Error, MAX_INPUT_BYTES, Options};
+use bloat_clearing_core::{Engine, Error, MAX_INPUT_BYTES, Options};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -87,17 +87,6 @@ fn default_max() -> f32 {
 }
 
 #[derive(Deserialize)]
-struct RerankReq {
-    candidates: Vec<Candidate>,
-    #[serde(default)]
-    quality_weight: f32,
-    #[serde(default)]
-    min_quality: Option<f32>,
-    #[serde(flatten)]
-    c: Common,
-}
-
-#[derive(Deserialize)]
 struct DiffReq {
     a: String,
     b: String,
@@ -147,17 +136,6 @@ async fn gate(State(st): State<Arc<AppState>>, r: Result<Json<GateReq>, JsonReje
         Err(e) => return *e,
     };
     blocking(st, move |e| e.gate(&r.text, r.max, &r.c.options())).await
-}
-
-async fn rerank(State(st): State<Arc<AppState>>, r: Result<Json<RerankReq>, JsonRejection>) -> Response {
-    let r = match body(r) {
-        Ok(r) => r,
-        Err(e) => return *e,
-    };
-    if r.candidates.len() > 32 {
-        return err(StatusCode::BAD_REQUEST, "at most 32 candidates per request");
-    }
-    blocking(st, move |e| e.rerank(&r.candidates, r.quality_weight, r.min_quality, &r.c.options())).await
 }
 
 async fn diff(State(st): State<Arc<AppState>>, r: Result<Json<DiffReq>, JsonRejection>) -> Response {
@@ -230,7 +208,6 @@ pub fn router(engine: Engine, rate_per_minute: u32, trust_forwarded_for: bool) -
         .route("/health", get(health))
         .route("/score", post(score))
         .route("/gate", post(gate))
-        .route("/rerank", post(rerank))
         .route("/diff", post(diff))
         .layer(middleware::from_fn_with_state(st.clone(), rate_limit))
         .layer(DefaultBodyLimit::max(MAX_INPUT_BYTES * 2 + 4096))

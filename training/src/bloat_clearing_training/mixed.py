@@ -36,6 +36,9 @@ def main() -> None:
     ap.add_argument("--lang", default="en")
     ap.add_argument("--limit", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--reverse", action="store_true",
+                    help="splice human sentences into generated documents instead; round 3 failed this direction "
+                         "because the training data only ever went one way")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -56,6 +59,14 @@ def main() -> None:
     by_domain: dict[str, list[dict]] = {}
     for g in gen:
         by_domain.setdefault(g["domain"], []).append(g)
+
+    if args.reverse:
+        # Hosts become generated documents and the inserted run is the human part.
+        human, gen = [g for g in gen if len(sentences(g["text"])) >= 4], human
+        by_domain = {}
+        for g in gen:
+            by_domain.setdefault(g["domain"], []).append(g)
+        rng.shuffle(human)
 
     out = []
     for h in human[: args.limit]:
@@ -79,6 +90,9 @@ def main() -> None:
             spans.append([pos, pos + len(s)])
             pos += len(s) + 1
         assert text[spans[0][0] : spans[0][1]] == insert[0], "span does not slice back"
+        if args.reverse:
+            first, last = spans[0][0], spans[-1][1]
+            spans = [s for s in ([0, first - 1], [last + 1, len(text)]) if s[1] > s[0]]
         out.append(
             {
                 "id": "mix-" + hashlib.sha1(text[:200].encode()).hexdigest()[:16],
@@ -86,11 +100,12 @@ def main() -> None:
                 "lang": args.lang,
                 "label": "mixed",
                 "domain": h["domain"],
-                "source": "mixed/" + h["source"].split("/")[0],
+                "source": ("mixed_rev/" if args.reverse else "mixed/") + h["source"].split("/")[0],
                 "model": "",
                 "text": text,
                 "ai_spans": spans,
-                "ai_words": sum(len(s.split()) for s in insert),
+                "ai_words": sum(len(text[a:b].split()) for a, b in spans),
+                "direction": "human_in_ai" if args.reverse else "ai_in_human",
             }
         )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

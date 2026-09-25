@@ -42,3 +42,5 @@ sources:
   - {name: runs/v1/gen/polished_codex_de.jsonl, limit: 20000, optional: true, licence: own, dating: human side as its source}
   - {name: runs/v1/mixed/en.jsonl, limit: 12000, optional: true, licence: derived, dating: human side as its source}
   - {name: runs/v1/mixed/de.jsonl, limit: 8000, optional: true, licence: derived, dating: human side as its source}
+  - {name: runs/v1/mixed/en_rev.jsonl, limit: 8000, optional: true, licence: derived, dating: human side as its source}
+  - {name: runs/v1/mixed/de_rev.jsonl, limit: 6000, optional: true, licence: derived, dating: human side as its source}

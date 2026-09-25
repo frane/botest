@@ -2,11 +2,11 @@
 
 use std::fmt::Write;
 
-use bloat_clearing_core::{DiffOut, GateOut, Level, Report, RerankOut};
+use bloat_clearing_core::{DiffOut, GateOut, Level, Report};
 
 use crate::copy;
 
-pub const FOOTER: &str = "Writing feedback, not evidence.";
+pub const FOOTER: &str = "A measurement of the text, not evidence about a person.";
 
 pub struct Style {
     pub color: bool,
@@ -110,26 +110,6 @@ pub fn gate(g: &GateOut, style: &Style) -> String {
             let _ = writeln!(out, "{} {}", style.paint(s.level, &format!("[{}]", s.level)), one_line(&s.text, 100));
             let _ = writeln!(out, "    {}", s.signals.join(", "));
         }
-    }
-    out
-}
-
-pub fn rerank(r: &RerankOut, labels: &[String], style: &Style) -> String {
-    let mut out = String::new();
-    for (rank, c) in r.ranking.iter().enumerate() {
-        let label = labels.get(c.index).cloned().or_else(|| c.id.clone()).unwrap_or_else(|| format!("#{}", c.index));
-        let q = c.quality.map(|q| format!(", quality {q:.2}")).unwrap_or_default();
-        let bar = if c.clears_bar { "" } else { ", below quality bar" };
-        let _ = writeln!(
-            out,
-            "{}. {} {} score {:.2}{q}, combined {:.2}{bar}{}",
-            rank + 1,
-            label,
-            style.paint(c.level, &format!("[{}]", c.level)),
-            c.score,
-            c.combined,
-            if c.top_signals.is_empty() { String::new() } else { format!(" ({})", c.top_signals.join(", ")) }
-        );
     }
     out
 }

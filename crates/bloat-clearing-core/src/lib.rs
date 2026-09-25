@@ -325,60 +325,6 @@ impl Engine {
         Ok(GateOut { pass: report.doc.score <= max, max, score: report.doc.score, level: report.doc.level, report })
     }
 
-    pub fn rerank(
-        &self,
-        candidates: &[Candidate],
-        quality_weight: f32,
-        min_quality: Option<f32>,
-        opts: &Options,
-    ) -> Result<RerankOut, Error> {
-        if candidates.is_empty() {
-            return Err(Error::Input("rerank needs at least one candidate".into()));
-        }
-        if !(0.0..=1.0).contains(&quality_weight) {
-            return Err(Error::Input(format!("quality_weight must be between 0 and 1, got {quality_weight}")));
-        }
-        if quality_weight > 0.0 && candidates.iter().any(|c| c.quality.is_none()) {
-            return Err(Error::Input("quality_weight is set but some candidates have no quality score".into()));
-        }
-        for c in candidates {
-            if let Some(q) = c.quality
-                && !(0.0..=1.0).contains(&q)
-            {
-                return Err(Error::Input(format!("quality must be between 0 and 1, got {q}")));
-            }
-        }
-        let mut ranking = Vec::with_capacity(candidates.len());
-        for (index, c) in candidates.iter().enumerate() {
-            let r = self.score(&c.text, opts)?;
-            let q = c.quality.unwrap_or(0.0);
-            let combined = (1.0 - quality_weight) * (1.0 - r.doc.score) + quality_weight * q;
-            ranking.push(Ranked {
-                index,
-                id: c.id.clone(),
-                score: r.doc.score,
-                level: r.doc.level,
-                quality: c.quality,
-                combined: round(combined),
-                clears_bar: match (min_quality, c.quality) {
-                    (Some(bar), Some(q)) => q >= bar,
-                    (Some(_), None) => false,
-                    (None, _) => true,
-                },
-                top_signals: r.summary.top_signals,
-            });
-        }
-        // Candidates that clear the quality bar come first; then higher combined; then lower score; then input order.
-        ranking.sort_by(|a, b| {
-            b.clears_bar
-                .cmp(&a.clears_bar)
-                .then(b.combined.total_cmp(&a.combined))
-                .then(a.score.total_cmp(&b.score))
-                .then(a.index.cmp(&b.index))
-        });
-        Ok(RerankOut { model: self.model_out(), quality_weight, min_quality, winner: ranking[0].index, ranking })
-    }
-
     pub fn diff(&self, a: &str, b: &str, opts: &Options) -> Result<DiffOut, Error> {
         let ra = self.score(a, opts)?;
         let rb = self.score(b, opts)?;

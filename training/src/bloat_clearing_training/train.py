@@ -43,7 +43,7 @@ def device_auto() -> torch.device:
 
 
 class TokenSet(Dataset):
-    def __init__(self, path: Path, tok, max_len: int, balance: bool, seed: int):
+    def __init__(self, path: Path, tok, max_len: int, balance: bool, seed: int, smooth: float = 0.1):
         rows = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
         if balance:
             # Equal weight per (lang, label) cell by oversampling the smaller cells.
@@ -54,7 +54,7 @@ class TokenSet(Dataset):
             rng = random.Random(seed)
             rows = [r for v in cells.values() for r in (v * (top // len(v)) + rng.sample(v, top % len(v)))]
             rng.shuffle(rows)
-        self.rows, self.tok, self.max_len = rows, tok, max_len
+        self.rows, self.tok, self.max_len, self.smooth = rows, tok, max_len, smooth
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -62,7 +62,7 @@ class TokenSet(Dataset):
     def __getitem__(self, i: int) -> dict:
         r = self.rows[i]
         enc = self.tok(r["text"], truncation=True, max_length=self.max_len, return_offsets_mapping=True)
-        targets, mask = token_targets(r, enc["offset_mapping"])
+        targets, mask = token_targets(r, enc["offset_mapping"], smooth=self.smooth)
         return {"input_ids": enc["input_ids"], "targets": targets, "mask": mask}
 
 
@@ -134,6 +134,8 @@ def main() -> None:
     ap.add_argument("--w-sph", type=float, default=0.75)
     ap.add_argument("--w-rps", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--label-smoothing", type=float, default=0.1,
+                    help="mass moved to neighbouring levels in the token targets; T2 asks for it in round 5")
     ap.add_argument("--no-balance", action="store_true")
     ap.add_argument("--log-every", type=int, default=20)
     args = ap.parse_args()
@@ -147,7 +149,7 @@ def main() -> None:
     model = AutoModelForTokenClassification.from_pretrained(
         args.base, revision=args.revision, num_labels=LEVELS, dtype=torch.float32
     ).to(dev)
-    data = TokenSet(Path(args.data) / "train.jsonl", tok, args.max_len, not args.no_balance, args.seed)
+    data = TokenSet(Path(args.data) / "train.jsonl", tok, args.max_len, not args.no_balance, args.seed, args.label_smoothing)
     dl = DataLoader(data, batch_size=args.batch, shuffle=True, collate_fn=lambda b: collate(b, tok.pad_token_id), num_workers=0)
     steps_per_epoch = math.ceil(len(dl) / args.accum)
     total = args.max_steps or int(steps_per_epoch * args.epochs)

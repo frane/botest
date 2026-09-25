@@ -93,40 +93,6 @@ pub struct GateOut {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Candidate {
-    #[serde(default)]
-    pub id: Option<String>,
-    pub text: String,
-    /// A second score from the caller, 0 to 1, higher is better.
-    #[serde(default)]
-    pub quality: Option<f32>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ranked {
-    /// Position of the candidate in the input list.
-    pub index: usize,
-    pub id: Option<String>,
-    pub score: f32,
-    pub level: Level,
-    pub quality: Option<f32>,
-    /// (1 - w) * (1 - score) + w * quality. Higher is better.
-    pub combined: f32,
-    pub clears_bar: bool,
-    pub top_signals: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RerankOut {
-    pub model: ModelOut,
-    pub quality_weight: f32,
-    pub min_quality: Option<f32>,
-    /// Index into the input list of the first entry in `ranking`.
-    pub winner: usize,
-    pub ranking: Vec<Ranked>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EditOut {
     pub chars_a: usize,
     pub chars_b: usize,

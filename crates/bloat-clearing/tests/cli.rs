@@ -1,7 +1,5 @@
 //! End-to-end checks of the binary. They run with --no-model so they need no download.
 
-use std::io::Write;
-
 use assert_cmd::Command;
 use serde_json::Value;
 
@@ -77,51 +75,7 @@ fn report_alias_and_header() {
     let s = String::from_utf8(out).unwrap();
     assert!(s.starts_with("The honest thing is:"), "{s}");
     assert!(s.contains("sycophantic_opener"));
-    assert!(s.trim_end().ends_with("Writing feedback, not evidence."));
-}
-
-#[test]
-fn rerank_five_candidates_from_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let texts = [
-        SLOP,
-        PLAIN,
-        "We delve into the rich tapestry of options. Truly, it is a testament to synergy.",
-        "The meeting ran long. Nobody had read the draft, so we read it aloud and fixed the second page together.",
-        "Certainly! Here is a comprehensive, robust, and seamless overview of the landscape.",
-    ];
-    let mut paths = Vec::new();
-    for (i, t) in texts.iter().enumerate() {
-        let p = dir.path().join(format!("c{i}.md"));
-        std::fs::File::create(&p).unwrap().write_all(t.as_bytes()).unwrap();
-        paths.push(p.display().to_string());
-    }
-    let mut args = vec!["rerank".to_string(), "--json".into(), "--no-model".into(), "--lang".into(), "en".into()];
-    args.extend(paths.clone());
-    let v = json(&cli().args(&args).assert().success().get_output().stdout.clone());
-    let order: Vec<u64> = v["ranking"].as_array().unwrap().iter().map(|r| r["index"].as_u64().unwrap()).collect();
-    assert_eq!(order.len(), 5);
-    assert!(v["winner"] == 1 || v["winner"] == 3, "{order:?}");
-    assert!(order[3..].contains(&0) || order[3..].contains(&4), "{order:?}");
-}
-
-#[test]
-fn rerank_json_stdin_with_quality() {
-    let input = serde_json::json!({ "candidates": [
-        { "id": "a", "text": PLAIN, "quality": 0.2 },
-        { "id": "b", "text": "We delve into it.", "quality": 0.9 }
-    ]});
-    let v = json(
-        &cli()
-            .args(["rerank", "--json", "--no-model", "--lang", "en", "--min-quality", "0.5"])
-            .write_stdin(input.to_string())
-            .assert()
-            .success()
-            .get_output()
-            .stdout
-            .clone(),
-    );
-    assert_eq!(v["ranking"][0]["id"], "b");
+    assert!(s.trim_end().ends_with("A measurement of the text, not evidence about a person."));
 }
 
 #[test]
@@ -157,7 +111,7 @@ fn mcp_over_stdio() {
     let lines: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 4);
     assert_eq!(lines[0]["id"], 1);
-    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 2);
     assert_eq!(lines[2]["result"]["structuredContent"]["pass"], false);
     assert_eq!(lines[3]["error"]["code"], -32700);
 }

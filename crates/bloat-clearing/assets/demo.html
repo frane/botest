@@ -55,7 +55,7 @@ footer { margin-top: 48px; color: var(--muted); font: 14px ui-sans-serif, system
 <body>
 <main>
   <h1>bloat-clearing</h1>
-  <p class="lede">Paste a draft. The sentences that read generic get marked, and each mark names the pattern behind it.</p>
+  <p class="lede">Paste a text. The sentences that read as generated get marked, and each mark names the pattern behind it.</p>
 
   <textarea id="text" spellcheck="false" placeholder="Paste text here"></textarea>
   <div class="row">
@@ -84,7 +84,7 @@ footer { margin-top: 48px; color: var(--muted); font: 14px ui-sans-serif, system
     <div class="tile"><h3>CI gate</h3><code>bloat-clearing gate --max 0.4 README.md</code> exits 1 above the line. Fix the prose, keep the threshold.</div>
   </div>
 
-  <footer>Writing feedback, not evidence.</footer>
+  <footer>A measurement of the text, not evidence about a person.</footer>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);

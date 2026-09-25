@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use bloat_clearing_core::features::{Analyzer, FAMILIES, Format, Lang};
-use bloat_clearing_core::{Calibration, Candidate, Engine, Options, Scorer};
+use bloat_clearing_core::{Calibration, Engine, Options, Scorer};
 use clap::{Args, Parser, Subcommand};
 
 pub mod copy;
@@ -52,14 +52,14 @@ pub struct EngineArgs {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Score a text and print the JSON report.
+    /// Score a text for generated writing and print the JSON report.
     Score {
         /// File to read, or - for stdin (the default).
         file: Option<PathBuf>,
         #[command(flatten)]
         e: EngineArgs,
     },
-    /// Print a readable report with the flagged spans.
+    /// Print a readable report with the sentences that read as generated.
     #[command(alias = "candidly")]
     Report {
         file: Option<PathBuf>,
@@ -74,33 +74,11 @@ enum Cmd {
         #[command(flatten)]
         e: EngineArgs,
     },
-    /// Exit 1 when the document score is above --max.
+    /// Data hygiene: exit 1 when the document score is above --max.
     Gate {
         file: Option<PathBuf>,
         #[arg(long, default_value_t = 0.4)]
         max: f32,
-        #[arg(long)]
-        json: bool,
-        #[arg(long)]
-        no_color: bool,
-        #[command(flatten)]
-        e: EngineArgs,
-    },
-    /// Rank candidate texts from least to most generic.
-    ///
-    /// Pass files, or JSON on stdin: an array of {"id", "text", "quality"}, an object
-    /// with a "candidates" array, or one candidate object per line.
-    Rerank {
-        files: Vec<PathBuf>,
-        /// Quality score per file, comma-separated, 0 to 1.
-        #[arg(long, value_delimiter = ',')]
-        quality: Vec<f32>,
-        /// Weight of the quality score in the ranking, 0 to 1.
-        #[arg(long, default_value_t = 0.0)]
-        quality_weight: f32,
-        /// Candidates below this quality rank after all others.
-        #[arg(long)]
-        min_quality: Option<f32>,
         #[arg(long)]
         json: bool,
         #[arg(long)]
@@ -119,7 +97,7 @@ enum Cmd {
         #[command(flatten)]
         e: EngineArgs,
     },
-    /// Serve the same JSON over HTTP. Texts are never stored.
+    /// Serve the same JSON over HTTP, and the page at /. Texts are never stored.
     Serve {
         #[arg(long, default_value = "127.0.0.1:8177")]
         bind: String,
@@ -132,7 +110,7 @@ enum Cmd {
         #[command(flatten)]
         e: EngineArgs,
     },
-    /// Run an MCP server on stdio with score, gate and rerank tools.
+    /// Run an MCP server on stdio with the score and gate tools.
     Mcp {
         #[command(flatten)]
         e: EngineArgs,
@@ -327,40 +305,6 @@ fn run(cli: Cli) -> Result<u8, Fail> {
             }
             Ok(if g.pass { EXIT_OK } else { EXIT_GATE_FAILED })
         }
-        Cmd::Rerank { files, quality, quality_weight, min_quality, json, no_color, e } => {
-            let (candidates, labels) = if files.is_empty() {
-                (parse_candidates(&read_input(None)?)?, Vec::new())
-            } else {
-                if !quality.is_empty() && quality.len() != files.len() {
-                    return Err(Fail::input(anyhow::anyhow!(
-                        "--quality has {} values for {} files",
-                        quality.len(),
-                        files.len()
-                    )));
-                }
-                let mut c = Vec::new();
-                for (i, f) in files.iter().enumerate() {
-                    c.push(Candidate {
-                        id: Some(f.display().to_string()),
-                        text: read_input(Some(f))?,
-                        quality: quality.get(i).copied(),
-                    });
-                }
-                (c, files.iter().map(|f| f.display().to_string()).collect())
-            };
-            let out = build_engine(&e)?.rerank(
-                &candidates,
-                quality_weight,
-                min_quality,
-                &options(&e, files.first().map(|p| p.as_path())),
-            )?;
-            if json {
-                print_json(&out);
-            } else {
-                print!("{}", render::rerank(&out, &labels, &style(no_color)));
-            }
-            Ok(EXIT_OK)
-        }
         Cmd::Diff { a, b, json, no_color, e } => {
             let (ta, tb) = (read_input(Some(&a))?, read_input(Some(&b))?);
             let d = build_engine(&e)?.diff(&ta, &tb, &options(&e, Some(&a)))?;
@@ -414,26 +358,4 @@ fn run(cli: Cli) -> Result<u8, Fail> {
             Ok(EXIT_OK)
         }
     }
-}
-
-/// Candidates from JSON: an array, an object with "candidates", or one object per line.
-pub fn parse_candidates(s: &str) -> Result<Vec<Candidate>, Fail> {
-    #[derive(serde::Deserialize)]
-    struct Wrapped {
-        candidates: Vec<Candidate>,
-    }
-    let t = s.trim();
-    if t.starts_with('[') {
-        return serde_json::from_str(t).context("parsing candidate array").map_err(Fail::input);
-    }
-    if let Ok(w) = serde_json::from_str::<Wrapped>(t) {
-        return Ok(w.candidates);
-    }
-    t.lines()
-        .filter(|l| !l.trim().is_empty())
-        .enumerate()
-        .map(|(i, l)| {
-            serde_json::from_str(l).with_context(|| format!("parsing candidate on line {}", i + 1)).map_err(Fail::input)
-        })
-        .collect()
 }
