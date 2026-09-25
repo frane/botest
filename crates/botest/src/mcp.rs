@@ -198,8 +198,15 @@ mod tests {
         let call = handle(&e, &json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"score","arguments":{"text":"We delve into the realm of synergy.","lang":"en"}}})).unwrap();
         let sc = &call["result"]["structuredContent"];
         assert_eq!(call["result"]["isError"], false);
-        assert!(sc["spans"].as_array().unwrap().len() == 1);
         assert_eq!(sc["model"]["name"], "none");
+        // This engine has no fitted calibration, and the text is a fragment: the JSON must
+        // say so rather than report a level.
+        assert!(sc["doc"]["level"].is_null());
+        assert!(sc["doc"]["score"].is_null());
+        assert_eq!(sc["doc"]["assessable"], false);
+        assert_eq!(sc["calibration"]["calibrated"], false);
+        assert!(sc["doc"]["reason"].as_str().unwrap().contains("No assessment"));
+        assert!(sc["spans"].as_array().unwrap().is_empty());
     }
 
     #[test]

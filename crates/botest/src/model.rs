@@ -38,12 +38,19 @@ fn cache_root() -> PathBuf {
     home.join(".cache").join("botest")
 }
 
-/// Where the model lives: an explicit path, else the cache directory for the placeholder.
+/// Where the model lives: an explicit path, else `models/default` in the cache when it
+/// exists, else the placeholder's own directory. A trained model is installed by
+/// pointing `models/default` at it, so the commands stay short.
 pub fn resolve_dir(explicit: Option<&Path>) -> PathBuf {
-    match explicit {
-        Some(p) => p.to_path_buf(),
-        None => cache_root().join("models").join(placeholder().name),
+    if let Some(p) = explicit {
+        return p.to_path_buf();
     }
+    let models = cache_root().join("models");
+    let default = models.join("default");
+    if default.join("model.toml").exists() {
+        return default;
+    }
+    models.join(placeholder().name)
 }
 
 fn sha256_file(path: &Path) -> anyhow::Result<String> {

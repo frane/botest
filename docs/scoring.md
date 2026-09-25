@@ -13,6 +13,25 @@ For one document the core has:
 - when the model runs, tokens t with byte ranges and a logit z_t, from the `Scorer`;
 - a calibration entry for the language: temperature T, model weight λ, level thresholds, and the fusion constants γ and the model word minimum.
 
+## When there is no verdict
+
+Before anything is scored the engine asks whether it may judge the text at all. It may not when
+
+- the text's language has no fitted calibration (`languages.<lang>.calibrated` is false, or the language is absent and `default` is uncalibrated), or
+- the words in sentences long enough to score (see *Fragments*) come to fewer than `fusion.min_words_for_model`.
+
+Then `doc.score`, `doc.level` and `doc.confidence` are null, `spans` and `paragraphs` are empty, `doc.assessable` is false and `doc.reason` carries one sentence naming the reason. The same shape is returned by the CLI (JSON and text), the HTTP server and the MCP server, and `gate` fails with an input error rather than passing a text it cannot judge. A missing level is not a clean level: a language we have not calibrated gets no verdict, never a clean one.
+
+The refusal sentence is built from the calibration file, so it names whichever languages currently pass: "Only English is supported in this version. No assessment."
+
+## Fragments
+
+A sentence with fewer than `MIN_SENTENCE_WORDS` (5) words is a fragment: a heading, a list label, a signature, an interjection. The rule layer still sees the segmenter's sentences unchanged, so signals that need a fragment (`rhetorical_question_header`, `triplet`) keep firing. The scorer works on folded sentences instead: a fragment is merged into the neighbouring sentence inside the same paragraph, heading or list item, never across a unit boundary. A unit that holds nothing but a fragment keeps it, and that sentence
+
+- gets no level and no span,
+- contributes nothing to the paragraph, which is then left out of `paragraphs` entirely if it has no other sentence,
+- and does not count towards the length floor above.
+
 ## Token probability
 
 p_t = σ(z_t / T), where σ is the logistic function. T comes from the calibration file. For the placeholder, T = 1.
@@ -31,11 +50,11 @@ When the calibration sets `fusion.features_in_score` to false, S_s = λ·m_s whi
 
 ## Paragraph score
 
-P = Σ n_s·S_s / Σ n_s over the paragraph's sentences (length-weighted mean, n_s at least 1).
+P = Σ n_s·S_s / Σ n_s over the paragraph's judged sentences (length-weighted mean, n_s at least 1). A paragraph with no judged sentence is left out.
 
 ## Document score
 
-With M = Σ n_s·S_s / Σ n_s over all sentences, and W = the mean of the top ⌈N/10⌉ sentence scores (N sentences, at least one):
+With M = Σ n_s·S_s / Σ n_s over all judged sentences, and W = the mean of the top ⌈N/10⌉ sentence scores (N sentences, at least one):
 
 D = clamp(M + γ·max(0, W − M), 0, 1)
 
@@ -74,12 +93,4 @@ It says how much evidence stands behind the level. Slice 2 replaces it with a va
 
 ## Spans
 
-`spans` lists every sentence that has at least one feature hit or a level above clean, in document order. `summary.worst_spans` holds the indices of up to three spans with the highest scores. `summary.top_signals` lists signal families ordered by hit count.
-
-## Rerank
-
-For candidate i with document score D_i and optional caller quality q_i in [0, 1], and weight w:
-
-combined_i = (1 − w)(1 − D_i) + w·q_i
-
-Candidates that clear `min_quality` rank first, then by higher `combined`, then lower D, then input order.
+`spans` lists every judged sentence that has at least one feature hit or a level above clean, in document order. `summary.worst_spans` holds the indices of up to three spans with the highest scores. `summary.top_signals` lists signal families ordered by hit count.

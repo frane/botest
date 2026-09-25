@@ -21,7 +21,7 @@ and the data a stage needs. The job downloads it, runs the stage, and uploads th
 stage's outputs back under the same paths.
 
     hf jobs uv run training/hf_jobs/stage.py --flavor a100-large --secrets HF_TOKEN --timeout 4h \
-        -- --repo fbandov/botest-work --stage train --round r0 --data runs/v1/data_round0
+        -- --repo fbandov/bloat-clearing-work --stage train --round r0 --data runs/v1/data_round0
 
 Stages:
     train   train, calibrate and export one round; uploads runs/v1/<round>/{ckpt,model,calibration.json}

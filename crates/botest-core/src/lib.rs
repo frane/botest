@@ -82,7 +82,45 @@ pub struct Engine {
 }
 
 /// Inputs above this size are refused. Scoring is linear, but a server needs a ceiling.
+/// A sentence shorter than this is a fragment: a heading, a list label, a signature.
+/// The rules still see it, but it is never given a level of its own: it is scored with
+/// the sentence next to it inside its own unit, and a unit that is nothing but a
+/// fragment carries no mark at all.
+pub const MIN_SENTENCE_WORDS: usize = 5;
+
 pub const MAX_INPUT_BYTES: usize = 1 << 20;
+
+/// The sentences the scorer works on: the segmenter's sentences with fragments folded
+/// into the neighbour they belong to, never across a paragraph, heading or list item.
+/// The rule layer still sees the original sentences, so a signal that needs a fragment
+/// ("The result? Faster builds.") keeps firing.
+fn scoring_sentences(f: &FeatureReport) -> Vec<botest_features::Sentence> {
+    let mut out: Vec<botest_features::Sentence> = Vec::with_capacity(f.sentences.len());
+    for s in &f.sentences {
+        match out.last_mut() {
+            Some(p) if p.unit == s.unit && (p.words < MIN_SENTENCE_WORDS || s.words < MIN_SENTENCE_WORDS) => {
+                p.end = s.end;
+                p.words += s.words;
+            }
+            _ => out.push(s.clone()),
+        }
+    }
+    out
+}
+
+/// Language name for a message, so a refusal reads as a sentence rather than a code.
+fn lang_name(code: &str) -> &str {
+    match code {
+        "en" => "English",
+        "de" => "German",
+        "fr" => "French",
+        "es" => "Spanish",
+        "it" => "Italian",
+        "nl" => "Dutch",
+        "pt" => "Portuguese",
+        other => other,
+    }
+}
 
 impl Engine {
     pub fn new(analyzer: Analyzer, scorer: Option<Box<dyn Scorer>>, calibration: Calibration) -> Engine {
@@ -159,6 +197,29 @@ impl Engine {
         self.score_inner(text, opts)
     }
 
+    /// Whether this version may judge the text at all. A language without a fitted
+    /// calibration and a text below the length floor both get no verdict: a missing
+    /// level is honest, a clean level would be a claim we cannot support.
+    fn assessable(&self, lang: &Lang, words: usize) -> Option<String> {
+        if !self.calibration.for_lang(lang).calibrated {
+            let langs: Vec<&str> =
+                self.calibration.languages.iter().filter(|(_, c)| c.calibrated).map(|(k, _)| k.as_str()).collect();
+            let names: Vec<&str> = langs.iter().map(|c| lang_name(c)).collect();
+            return Some(match names.len() {
+                0 => "No language is supported in this version. No assessment.".to_string(),
+                1 => format!("Only {} is supported in this version. No assessment.", names[0]),
+                _ => format!("Only {} are supported in this version. No assessment.", names.join(" and ")),
+            });
+        }
+        if words < self.calibration.fusion.min_words_for_model {
+            return Some(format!(
+                "Too short to judge: this version needs at least {} words in full sentences.",
+                self.calibration.fusion.min_words_for_model
+            ));
+        }
+        None
+    }
+
     fn score_inner(&self, text: &str, opts: &Options) -> Result<(Report, Vec<SentenceScore>), Error> {
         if text.len() > MAX_INPUT_BYTES {
             return Err(Error::Input(format!("text is {} bytes, the limit is {MAX_INPUT_BYTES}", text.len())));
@@ -174,6 +235,34 @@ impl Engine {
             notes.push(format!("no rules for {lang}, structural signals only"));
         }
 
+        // Only sentences long enough to judge count towards the length floor.
+        let scored_words: usize =
+            scoring_sentences(&features).iter().filter(|s| s.words >= MIN_SENTENCE_WORDS).map(|s| s.words).sum();
+        if let Some(reason) = self.assessable(&lang, scored_words) {
+            notes.push(reason.clone());
+            return Ok((
+                Report {
+                    model: self.model_out(),
+                    doc: DocOut {
+                        score: None,
+                        level: None,
+                        confidence: None,
+                        low_confidence: true,
+                        words: features.word_count,
+                        assessable: false,
+                        reason: Some(reason),
+                    },
+                    spans: vec![],
+                    summary: SummaryOut { top_signals: vec![], worst_spans: vec![] },
+                    paragraphs: vec![],
+                    calibration: CalibrationOut { version: self.calibration.version.clone(), calibrated: false },
+                    rules: features.rules_digest,
+                    lang,
+                    notes,
+                },
+                vec![],
+            ));
+        }
         let model_tokens = match &self.scorer {
             None => {
                 notes.push("no model loaded, feature layer only".into());
@@ -216,15 +305,19 @@ impl Engine {
         struct S {
             start: usize,
             end: usize,
+            unit: usize,
             words: usize,
             model: Option<f32>,
             features: f32,
             score: f32,
             hits: Vec<usize>,
+            /// False for a fragment: too short to carry a level of its own.
+            judged: bool,
         }
 
-        let mut sents: Vec<S> = Vec::with_capacity(f.sentences.len());
-        for s in &f.sentences {
+        let scoring = scoring_sentences(&f);
+        let mut sents: Vec<S> = Vec::with_capacity(scoring.len());
+        for s in &scoring {
             let hits: Vec<usize> = f
                 .hits
                 .iter()
@@ -246,17 +339,29 @@ impl Engine {
                 Some(m) => cal.model_weight * m,
                 None => feat,
             };
-            sents.push(S { start: s.start, end: s.end, words: s.words.max(1), model, features: feat, score, hits });
+            sents.push(S {
+                start: s.start,
+                end: s.end,
+                unit: s.unit,
+                words: s.words.max(1),
+                judged: s.words >= MIN_SENTENCE_WORDS,
+                model,
+                features: feat,
+                score,
+                hits,
+            });
         }
 
-        // Document: length-weighted mean plus a share of the gap to the worst decile.
-        let total_words: usize = sents.iter().map(|s| s.words).sum();
+        // Document: length-weighted mean plus a share of the gap to the worst decile,
+        // over the sentences long enough to judge.
+        let judged: Vec<&S> = sents.iter().filter(|s| s.judged).collect();
+        let total_words: usize = judged.iter().map(|s| s.words).sum();
         let mean = if total_words == 0 {
             0.0
         } else {
-            sents.iter().map(|s| s.score * s.words as f32).sum::<f32>() / total_words as f32
+            judged.iter().map(|s| s.score * s.words as f32).sum::<f32>() / total_words as f32
         };
-        let mut sorted: Vec<f32> = sents.iter().map(|s| s.score).collect();
+        let mut sorted: Vec<f32> = judged.iter().map(|s| s.score).collect();
         sorted.sort_by(|a, b| b.total_cmp(a));
         let k = sorted.len().div_ceil(10).max(1).min(sorted.len());
         let worst = if k == 0 { 0.0 } else { sorted[..k].iter().sum::<f32>() / k as f32 };
@@ -265,16 +370,28 @@ impl Engine {
         let paragraphs = f
             .units
             .iter()
-            .map(|u| {
-                let ss = &sents[u.sentences.clone()];
+            .enumerate()
+            .filter_map(|(i, u)| {
+                let ss: Vec<&S> = sents.iter().filter(|s| s.unit == i && s.judged).collect();
                 let w: usize = ss.iter().map(|s| s.words).sum();
-                let score = ss.iter().map(|s| s.score * s.words as f32).sum::<f32>() / w.max(1) as f32;
-                ParagraphOut { start: u.start, end: u.end, score: round(score), level: cal.thresholds.level(score) }
+                if w == 0 {
+                    return None;
+                }
+                let score = ss.iter().map(|s| s.score * s.words as f32).sum::<f32>() / w as f32;
+                Some(ParagraphOut {
+                    start: u.start,
+                    end: u.end,
+                    score: round(score),
+                    level: cal.thresholds.level(score),
+                })
             })
             .collect();
 
         let mut spans: Vec<SpanOut> = Vec::new();
         for s in &sents {
+            if !s.judged {
+                continue;
+            }
             let level = cal.thresholds.level(s.score);
             if level == Level::Clean && s.hits.is_empty() {
                 continue;
@@ -339,11 +456,13 @@ impl Engine {
         let report = Report {
             model: self.model_out(),
             doc: DocOut {
-                score: round(doc_score),
-                level: cal.thresholds.level(doc_score),
-                confidence: round(confidence),
+                score: Some(round(doc_score)),
+                level: Some(cal.thresholds.level(doc_score)),
+                confidence: Some(round(confidence)),
                 low_confidence,
                 words: f.word_count,
+                assessable: true,
+                reason: None,
             },
             spans,
             summary: SummaryOut { top_signals: top.into_iter().map(|(k, _)| k.to_string()).collect(), worst_spans },
@@ -361,13 +480,20 @@ impl Engine {
             return Err(Error::Input(format!("max must be between 0 and 1, got {max}")));
         }
         let report = self.score(text, opts)?;
-        Ok(GateOut { pass: report.doc.score <= max, max, score: report.doc.score, level: report.doc.level, report })
+        let Some(score) = report.doc.score else {
+            return Err(Error::Input(report.doc.reason.unwrap_or_else(|| "cannot assess this text".into())));
+        };
+        Ok(GateOut { pass: score <= max, max, score, level: report.doc.level, report })
     }
 
     pub fn diff(&self, a: &str, b: &str, opts: &Options) -> Result<DiffOut, Error> {
         let ra = self.score(a, opts)?;
         let rb = self.score(b, opts)?;
-        Ok(DiffOut { edit: edit::edit_ratios(a, b), score_delta: round(rb.doc.score - ra.doc.score), a: ra, b: rb })
+        let score_delta = match (ra.doc.score, rb.doc.score) {
+            (Some(x), Some(y)) => Some(round(y - x)),
+            _ => None,
+        };
+        Ok(DiffOut { edit: edit::edit_ratios(a, b), score_delta, a: ra, b: rb })
     }
 }
 

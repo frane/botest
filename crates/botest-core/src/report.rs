@@ -14,12 +14,18 @@ pub struct ModelOut {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocOut {
-    pub score: f32,
-    pub level: Level,
+    /// None when the text cannot be assessed: no calibration for its language, or too
+    /// short. A missing score is not a clean score.
+    pub score: Option<f32>,
+    pub level: Option<Level>,
     /// A heuristic from text length, model use and calibration state. Not a probability.
-    pub confidence: f32,
+    pub confidence: Option<f32>,
     pub low_confidence: bool,
     pub words: usize,
+    /// False when this version cannot judge the text. `reason` says why, in one sentence.
+    pub assessable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,7 +94,7 @@ pub struct GateOut {
     pub pass: bool,
     pub max: f32,
     pub score: f32,
-    pub level: Level,
+    pub level: Option<Level>,
     pub report: Report,
 }
 
@@ -112,6 +118,6 @@ pub struct DiffOut {
     pub edit: EditOut,
     pub a: Report,
     pub b: Report,
-    /// b.doc.score - a.doc.score.
-    pub score_delta: f32,
+    /// b.doc.score - a.doc.score, when both could be assessed.
+    pub score_delta: Option<f32>,
 }

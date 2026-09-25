@@ -7,11 +7,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROUND="$1"; FLAVOR="${2:-a100-large}"; N="${ROUND#r}"
 CONFIG="${3:-configs/v1_round$N.yaml}"
-DATA="$(python3 -c "import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))['out'])" "$CONFIG")"
-REPO="${BOTEST_WORK_REPO:-fbandov/botest-work}"
-uv run python -m botest_training.build "$CONFIG"
+# Round 6 changes the loss, not the data: BOTEST_DATA points at an existing data
+# directory in the work repo and skips the local build. BOTEST_TRAIN_ARGS passes the
+# round's training flags through to stage.py.
+DATA_OVERRIDE="${BOTEST_DATA:-}"
+TRAIN_ARGS="${BOTEST_TRAIN_ARGS:-}"
+if [ -n "$DATA_OVERRIDE" ]; then DATA="$DATA_OVERRIDE"; else
+  DATA="$(python3 -c "import sys,yaml;print(yaml.safe_load(open(sys.argv[1]))['out'])" "$CONFIG")"
+fi
+# The private work repo keeps its old name on purpose: the new name is not to appear
+# anywhere outside this machine, including in an HF repo id, until Frane releases.
+REPO="${BOTEST_WORK_REPO:-fbandov/bloat-clearing-work}"
+if [ -z "$DATA_OVERRIDE" ]; then
+  uv run python -m botest_training.build "$CONFIG"
+fi
 tmp="$(mktemp -d)"; rsync -a --exclude __pycache__ src configs pyproject.toml "$tmp/"
 hf upload "$REPO" "$tmp" code --repo-type dataset
-hf upload "$REPO" "$DATA" "$DATA" --repo-type dataset
-hf jobs uv run hf_jobs/stage.py --flavor "$FLAVOR" --secrets HF_TOKEN --timeout 5h -d \
-  -- --repo "$REPO" --stage train --round "$ROUND" --data "$DATA"
+if [ -z "$DATA_OVERRIDE" ]; then
+  hf upload "$REPO" "$DATA" "$DATA" --repo-type dataset
+fi
+set -- --repo "$REPO" --stage train --round "$ROUND" --data "$DATA"
+if [ -n "$TRAIN_ARGS" ]; then set -- "$@" --train-args "$TRAIN_ARGS"; fi
+hf jobs uv run hf_jobs/stage.py --flavor "$FLAVOR" --secrets HF_TOKEN --timeout 5h -d -- "$@"

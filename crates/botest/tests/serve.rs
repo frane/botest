@@ -7,8 +7,17 @@ use botest_core::features::Analyzer;
 use botest_core::{Calibration, Engine};
 use serde_json::{Value, json};
 
+/// Hand-set calibration with English marked calibrated, so these tests reach the
+/// scoring path; see crates/botest/tests/fixtures/calibration-test.json.
+fn test_calibration() -> Calibration {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/calibration-test.json");
+    Calibration::from_json(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+const SLOP: &str = "Great question! In today's fast-paced world, effective communication plays a crucial role in fostering collaboration, innovation, and growth. It's not about talking more, it's about listening better. I hope this helps!";
+
 fn start(rate: u32) -> String {
-    let engine = Engine::new(Analyzer::new().unwrap(), None, Calibration::placeholder());
+    let engine = Engine::new(Analyzer::new().unwrap(), None, test_calibration());
     let app = serve::router(engine, rate, false);
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
@@ -31,17 +40,34 @@ fn post(base: &str, path: &str, body: Value) -> (u16, Value) {
 #[test]
 fn endpoints() {
     let base = start(0);
-    let (s, v) =
-        post(&base, "/score", json!({ "text": "Great question! We delve into the realm of synergy.", "lang": "en" }));
+    let (s, v) = post(&base, "/score", json!({ "text": SLOP, "lang": "en" }));
     assert_eq!(s, 200);
     assert!(v["doc"]["level"].as_str().is_some());
     assert!(!v["spans"].as_array().unwrap().is_empty());
 
-    let (s, v) = post(&base, "/gate", json!({ "text": "Great question! We delve into it.", "max": 0.1, "lang": "en" }));
+    // A language with no calibration gets no level, no score and no highlights.
+    let de = "Im digitalen Zeitalter ist es von entscheidender Bedeutung, die vielfältigen Facetten der \
+             Nachhaltigkeit zu beleuchten. Dieser Bericht taucht tief in das reiche Geflecht der Lieferketten \
+             ein und beleuchtet die zentralen Erkenntnisse jener Entwicklung.";
+    let (s, v) = post(&base, "/score", json!({ "text": de, "lang": "de" }));
+    assert_eq!(s, 200);
+    assert!(v["doc"]["level"].is_null());
+    assert!(v["doc"]["score"].is_null());
+    assert_eq!(v["doc"]["assessable"], false);
+    assert_eq!(v["calibration"]["calibrated"], false);
+    assert_eq!(v["doc"]["reason"], "Only English is supported in this version. No assessment.");
+    assert!(v["spans"].as_array().unwrap().is_empty());
+
+    let (s, v) = post(&base, "/gate", json!({ "text": SLOP, "max": 0.1, "lang": "en" }));
     assert_eq!(s, 200);
     assert_eq!(v["pass"], false);
 
-    let (s, v) = post(&base, "/diff", json!({ "a": "The cat sat.", "b": "The cat sat down.", "lang": "en" }));
+    // A text that cannot be judged is an error for the gate, not a pass.
+    let (s, _) = post(&base, "/gate", json!({ "text": "The cat sat.", "max": 0.1, "lang": "en" }));
+    assert_eq!(s, 400);
+
+    let long_b = format!("{SLOP} It is a testament to the rich tapestry of workplace conversation.");
+    let (s, v) = post(&base, "/diff", json!({ "a": SLOP, "b": long_b, "lang": "en" }));
     assert_eq!(s, 200);
     assert!(v["edit"]["word_levenshtein_ratio"].as_f64().unwrap() > 0.0);
 

@@ -61,38 +61,55 @@ def changed_char_spans(human: str, revised: str) -> list[tuple[int, int]]:
     return [(m.start(), m.end()) for m, k in zip(mb, kept) if not k]
 
 
-def token_targets(record: dict, offsets: list[tuple[int, int]], smooth: float = 0.1) -> tuple[list[list[float]], list[bool]]:
-    """Targets and a mask (False for special tokens) for one tokenised record.
+def target_spans(record: dict) -> tuple[list[tuple[int, int]] | None, int, int, float]:
+    """Character spans of `record["text"]` that carry a raised level.
 
-    `offsets` are character offsets from a fast tokenizer, (0, 0) for specials.
+    Returns the spans, the level inside them, the level outside, and the share of the
+    label smoothing to use. Every label is expressed this way so that training-time
+    augmentation can cut the text on the same spans, attack each piece and rebuild
+    them (see `attacks.attack_spans`).
     """
-    mask = [b > a for a, b in offsets]
     label = record["label"]
     if label == "human":
-        t = onehot(0, smooth / 2)
-        return [t for _ in offsets], mask
+        return [], 0, 0, 0.5
     if label == "ai":
-        t = onehot(3, smooth)
-        return [t for _ in offsets], mask
+        # None means the whole document, whatever its length after augmentation.
+        text = record.get("text")
+        return ([(0, len(text))] if text else None), 3, 3, 1.0
     if label == "mixed":
-        spans = [tuple(s) for s in record["ai_spans"]]
-        out = []
-        for a, b in offsets:
-            inside = any(x < b and a < y for x, y in spans)
-            out.append(onehot(3 if inside else 0, smooth / 2))
-        return out, mask
+        return [(int(a), int(b)) for a, b in record["ai_spans"]], 3, 0, 0.5
     if label == "polished":
         ratio = record.get("edit_ratio")
         if ratio is None:
             ratio = word_edit_ratio(record["human_text"], record["text"])
-        k = level_for_edit_ratio(ratio)
-        spans = changed_char_spans(record["human_text"], record["text"])
-        out = []
-        si = 0
-        for a, b in offsets:
-            while si < len(spans) and spans[si][1] <= a:
-                si += 1
-            inside = si < len(spans) and spans[si][0] < b and a < spans[si][1]
-            out.append(onehot(k if inside else 0, smooth / 2))
-        return out, mask
+        return changed_char_spans(record["human_text"], record["text"]), level_for_edit_ratio(ratio), 0, 0.5
     raise ValueError(f"unknown label {label!r}")
+
+
+def token_targets(
+    record: dict,
+    offsets: list[tuple[int, int]],
+    smooth: float = 0.1,
+    spans: list[tuple[int, int]] | None = None,
+) -> tuple[list[list[float]], list[bool]]:
+    """Targets and a mask (False for special tokens) for one tokenised record.
+
+    `offsets` are character offsets from a fast tokenizer, (0, 0) for specials.
+    `spans` overrides the record's own spans, for text that augmentation has moved.
+    """
+    mask = [b > a for a, b in offsets]
+    own, k_in, k_out, share = target_spans(record)
+    spans = own if spans is None else spans
+    t_in, t_out = onehot(k_in, smooth * share), onehot(k_out, smooth * share)
+    if spans is None:
+        return [t_in for _ in offsets], mask
+    if not spans:
+        return [t_out for _ in offsets], mask
+    out = []
+    si = 0
+    for a, b in offsets:
+        while si < len(spans) and spans[si][1] <= a:
+            si += 1
+        inside = si < len(spans) and spans[si][0] < b and a < spans[si][1]
+        out.append(t_in if inside else t_out)
+    return out, mask

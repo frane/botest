@@ -100,6 +100,36 @@ def apply(text: str, rng: random.Random, names: list[str]) -> tuple[str, list[st
     return text, names
 
 
+def attack_spans(
+    text: str, spans: list[tuple[int, int]], rng: random.Random, names: list[str]
+) -> tuple[str, list[tuple[int, int]]]:
+    """Attack `text` piece by piece so that `spans` still cover the same content.
+
+    Attacks change the length of the text, so a span recorded on the clean text would
+    slide. Cutting the text on the span boundaries, attacking each piece on its own and
+    measuring the pieces afterwards keeps every label where it belongs. The cost is
+    that an attack never crosses a span boundary, which is what we want: the boundary
+    is the thing being labelled.
+    """
+    if not names:
+        return text, list(spans)
+    cuts = sorted({0, len(text)} | {x for s in spans for x in s})
+    out: list[str] = []
+    moved: list[tuple[int, int]] = []
+    pos = 0
+    for a, b in zip(cuts, cuts[1:]):
+        piece, _ = apply(text[a:b], rng, names)
+        inside = any(x <= a and b <= y for x, y in spans)
+        if inside and piece:
+            if moved and moved[-1][1] == pos:
+                moved[-1] = (moved[-1][0], pos + len(piece))
+            else:
+                moved.append((pos, pos + len(piece)))
+        out.append(piece)
+        pos += len(piece)
+    return "".join(out), moved
+
+
 def sample_attacks(rng: random.Random, p: float = 0.5, max_n: int = 2) -> list[str]:
     """One or two attacks on about `p` of examples, none on the rest."""
     if rng.random() > p:

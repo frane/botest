@@ -96,8 +96,7 @@ mod candle {
         std::env::var_os("BOTEST_CANDLE_DIR")
             .map(PathBuf::from)
             .or_else(|| {
-                std::env::var_os("HOME")
-                    .map(|h| PathBuf::from(h).join(".cache/botest/models/mmbert-small-untrained"))
+                std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/botest/models/mmbert-small-untrained"))
             })
             .filter(|d| d.join("model.toml").exists())
     }

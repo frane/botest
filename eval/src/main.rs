@@ -5,6 +5,7 @@
 //! from them beyond "the pipeline runs and moves in the expected direction".
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -37,6 +38,11 @@ struct Args {
     /// Evaluate at most this many documents per file.
     #[arg(long, default_value_t = usize::MAX)]
     limit: usize,
+    /// Write one CSV row per document (id, lang, label, domain, words, score) so that
+    /// thresholded measures such as TPR at a fixed false-positive rate can be computed
+    /// from the same run that produced the tables.
+    #[arg(long)]
+    dump: Option<PathBuf>,
 }
 
 /// A spliced document: provenance changes inside the text. `ai_spans` are byte-free
@@ -54,6 +60,8 @@ struct Splice {
 
 #[derive(Debug, Clone, Deserialize)]
 struct Doc {
+    #[serde(default)]
+    id: String,
     lang: String,
     label: String,
     domain: String,
@@ -221,6 +229,14 @@ fn main() -> anyhow::Result<()> {
     let mut doc_scores: BTreeMap<String, (Vec<f32>, Vec<f32>)> = BTreeMap::new();
     let mut by_domain: BTreeMap<(String, String, String), (usize, usize)> = BTreeMap::new();
     let (mut t_feat, mut t_full) = (Vec::new(), Vec::new());
+    let mut dump = match &args.dump {
+        Some(p) => {
+            let mut f = std::io::BufWriter::new(std::fs::File::create(p)?);
+            writeln!(f, "id,lang,label,domain,words,score")?;
+            Some(f)
+        }
+        None => None,
+    };
 
     for d in &docs {
         let opts = Options { lang: Some(Lang::new(&d.lang)), format: Format::Plain };
@@ -255,15 +271,25 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        let e = doc_scores.entry(d.lang.clone()).or_default();
-        if positive {
-            e.0.push(r.doc.score)
-        } else {
-            e.1.push(r.doc.score)
+        if let Some(score) = r.doc.score {
+            let e = doc_scores.entry(d.lang.clone()).or_default();
+            if positive { e.0.push(score) } else { e.1.push(score) }
+        }
+        if let Some(f) = dump.as_mut() {
+            writeln!(
+                f,
+                "{},{},{},{},{},{}",
+                d.id.replace(',', ";"),
+                d.lang,
+                d.label,
+                d.domain.replace(',', ";"),
+                r.doc.words,
+                r.doc.score.map(|s| format!("{s:.6}")).unwrap_or_default()
+            )?;
         }
         let dom = by_domain.entry((d.lang.clone(), d.label.clone(), d.domain.clone())).or_default();
         dom.0 += 1;
-        dom.1 += (r.doc.level >= Level::Moderate) as usize;
+        dom.1 += (r.doc.level.is_some_and(|l| l >= Level::Moderate)) as usize;
     }
 
     let n_h = docs.iter().filter(|d| d.label == "human").count();
@@ -366,7 +392,10 @@ fn main() -> anyhow::Result<()> {
                 p.char_levenshtein_ratio = e.char_levenshtein_ratio;
                 p.jaccard_distance = Some(e.jaccard_distance);
                 let o = Options { lang: Some(Lang::new(lang)), format: Format::Plain };
-                let (a, b) = (engine.score(&p.human, &o)?.doc.score, engine.score(&p.polished, &o)?.doc.score);
+                let (a, b) = (
+                    engine.score(&p.human, &o)?.doc.score.unwrap_or(0.0),
+                    engine.score(&p.polished, &o)?.doc.score.unwrap_or(0.0),
+                );
                 er += e.word_levenshtein_ratio as f64;
                 jd += e.jaccard_distance as f64;
                 sh += a as f64;
@@ -414,7 +443,8 @@ fn main() -> anyhow::Result<()> {
     }
 
     // Localisation: does a span score follow provenance inside one document?
-    let splice_files: Vec<PathBuf> = ["en", "de"].iter().map(|l| fx.join("splice").join(format!("{l}.jsonl"))).filter(|p| p.exists()).collect();
+    let splice_files: Vec<PathBuf> =
+        ["en", "de"].iter().map(|l| fx.join("splice").join(format!("{l}.jsonl"))).filter(|p| p.exists()).collect();
     if !splice_files.is_empty() {
         let mut loc: BTreeMap<String, Split> = BTreeMap::new();
         let mut direction: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
@@ -439,7 +469,10 @@ fn main() -> anyhow::Result<()> {
                 // The inserted run must stand out from its host in the expected direction.
                 let (ins, host): (Vec<&botest_core::SentenceScore>, Vec<_>) =
                     sents.iter().partition(|s| overlaps(&d.inserted_spans, s));
-                if let (Some(i), false) = (ins.iter().map(|s| s.score).fold(None::<f32>, |m, x| Some(m.map_or(x, |m: f32| m.max(x)))), host.is_empty()) {
+                if let (Some(i), false) = (
+                    ins.iter().map(|s| s.score).fold(None::<f32>, |m, x| Some(m.map_or(x, |m: f32| m.max(x)))),
+                    host.is_empty(),
+                ) {
                     let worst_host = host.iter().map(|s| s.score).fold(f32::NEG_INFINITY, f32::max);
                     let best_host = host.iter().map(|s| s.score).fold(f32::INFINITY, f32::min);
                     let ins_min = ins.iter().map(|s| s.score).fold(f32::INFINITY, f32::min);
@@ -452,18 +485,30 @@ fn main() -> anyhow::Result<()> {
             }
         }
         println!("## Localisation\n");
-        println!("Spliced documents only: provenance changes inside one text (fixtures/splice). Sentence AUROC here is the gate for `clear`; document AUROC says nothing about it.\n");
+        println!(
+            "Spliced documents only: provenance changes inside one text (fixtures/splice). Sentence AUROC here is the gate for `clear`; document AUROC says nothing about it.\n"
+        );
         println!("| lang | localisation AUROC (> 0.85) | sentences (generated / human) |");
         println!("|---|---|---|");
         for (lang, (pos, neg)) in &loc {
             let a = auroc(pos, neg);
-            println!("| {lang} | {} {} | {} / {} |", fmt_opt(a), a.map(|v| if v > 0.85 { "pass" } else { "FAIL" }).unwrap_or(""), pos.len(), neg.len());
+            println!(
+                "| {lang} | {} {} | {} / {} |",
+                fmt_opt(a),
+                a.map(|v| if v > 0.85 { "pass" } else { "FAIL" }).unwrap_or(""),
+                pos.len(),
+                neg.len()
+            );
         }
         println!();
         println!("| lang | direction | documents | inserted run stands out (> 80%) |");
         println!("|---|---|---|---|");
         for ((lang, dir), (n, ok)) in &direction {
-            println!("| {lang} | {dir} | {n} | {} {} |", pct(*ok, *n), if *n > 0 && *ok * 100 > *n * 80 { "pass" } else { "FAIL" });
+            println!(
+                "| {lang} | {dir} | {n} | {} {} |",
+                pct(*ok, *n),
+                if *n > 0 && *ok * 100 > *n * 80 { "pass" } else { "FAIL" }
+            );
         }
         println!();
     }

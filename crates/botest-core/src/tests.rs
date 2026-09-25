@@ -1,9 +1,21 @@
 use super::*;
 use crate::scorer::ConstantScorer;
 
+/// The placeholder calibration is fitted for no language, and an uncalibrated language
+/// gets no verdict at all. These tests are about fusion and output, so they mark English
+/// calibrated by hand. `uncalibrated_engine` keeps the shipped behaviour for the tests
+/// that check the refusal.
+fn calibration() -> Calibration {
+    let mut c = Calibration::placeholder();
+    let mut en = c.languages.get("en").cloned().unwrap_or_else(|| c.default.clone());
+    en.calibrated = true;
+    c.languages.insert("en".to_string(), en);
+    c
+}
+
 fn engine(logit: Option<f32>) -> Engine {
     let scorer: Option<Box<dyn Scorer>> = logit.map(|l| Box::new(ConstantScorer::new(l)) as Box<dyn Scorer>);
-    Engine::new(Analyzer::new().unwrap(), scorer, Calibration::placeholder())
+    Engine::new(Analyzer::new().unwrap(), scorer, calibration())
 }
 
 fn en() -> Options {
@@ -15,7 +27,7 @@ const LONG_CLEAN: &str = "I left the house at six. The bus was late again, so I 
 #[test]
 fn clean_text_without_model_is_clean() {
     let r = engine(None).score(LONG_CLEAN, &en()).unwrap();
-    assert_eq!(r.doc.level, Level::Clean);
+    assert_eq!(r.doc.level, Some(Level::Clean));
     assert!(r.spans.is_empty());
     assert!(r.doc.low_confidence);
     assert_eq!(r.model.name, "none");
@@ -25,23 +37,84 @@ fn clean_text_without_model_is_clean() {
 fn model_score_raises_every_sentence() {
     let r = engine(Some(10.0)).score(LONG_CLEAN, &en()).unwrap();
     // sigmoid(10) is about 1, times model_weight 0.5.
-    assert!((r.doc.score - 0.5).abs() < 0.01, "{}", r.doc.score);
-    assert_eq!(r.doc.level, Level::Moderate);
+    let score = r.doc.score.unwrap();
+    assert!((score - 0.5).abs() < 0.01, "{score}");
+    assert_eq!(r.doc.level, Some(Level::Moderate));
     assert!(!r.doc.low_confidence);
     assert!(r.spans.iter().all(|s| s.model.is_some()));
 }
 
 #[test]
-fn short_text_skips_model() {
+fn short_text_gets_no_verdict() {
     let r = engine(Some(10.0)).score("Short text here.", &en()).unwrap();
-    assert!(r.doc.low_confidence);
-    assert_eq!(r.doc.score, 0.0);
-    assert!(r.notes.iter().any(|n| n.contains("model skipped")));
+    assert!(!r.doc.assessable);
+    assert_eq!(r.doc.level, None);
+    assert_eq!(r.doc.score, None);
+    assert!(r.spans.is_empty());
+    assert!(r.doc.reason.as_deref().unwrap().starts_with("Too short to judge"), "{:?}", r.doc.reason);
+}
+
+#[test]
+fn uncalibrated_language_gets_no_verdict() {
+    // German, unmistakably generated, on a model that would happily call it heavy.
+    let de = "Im digitalen Zeitalter ist es von entscheidender Bedeutung, die vielfältigen Facetten der \
+              Nachhaltigkeit zu beleuchten. Dieser Bericht taucht tief in das reiche Geflecht der \
+              Lieferketten ein und beleuchtet die zentralen Erkenntnisse. Es ist wichtig zu beachten, \
+              dass eine ganzheitliche Betrachtung unerlässlich bleibt.";
+    let e = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), calibration());
+    let r = e.score(de, &Options { lang: Some(Lang::new("de")), format: Format::Plain }).unwrap();
+    assert!(!r.doc.assessable);
+    assert_eq!(r.doc.level, None);
+    assert_eq!(r.doc.score, None);
+    assert_eq!(r.doc.confidence, None);
+    assert!(r.spans.is_empty());
+    assert!(!r.calibration.calibrated);
+    assert_eq!(r.doc.reason.as_deref(), Some("Only English is supported in this version. No assessment."));
+    assert!(r.notes.iter().any(|n| n.contains("Only English is supported")));
+    let j: serde_json::Value = serde_json::to_value(&r).unwrap();
+    assert_eq!(j["doc"]["level"], serde_json::Value::Null);
+    assert_eq!(j["doc"]["score"], serde_json::Value::Null);
+    assert_eq!(j["calibration"]["calibrated"], serde_json::Value::Bool(false));
+}
+
+#[test]
+fn scoring_folds_fragments_into_their_neighbour() {
+    let a = Analyzer::new().unwrap();
+    let f = a.analyze("For v1: we ship English only. Posted.", &Lang::new("en"), Format::Plain);
+    // The rule layer keeps all three sentences; the scorer works on one.
+    assert_eq!(f.sentences.len(), 2);
+    let s = scoring_sentences(&f);
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].words, f.sentences.iter().map(|x| x.words).sum::<usize>());
+
+    // A fragment in its own paragraph is not folded across the paragraph break.
+    let f = a.analyze(
+        "Posted.\n\nThe bus was late again, so I walked the last mile home.",
+        &Lang::new("en"),
+        Format::Plain,
+    );
+    let s = scoring_sentences(&f);
+    assert_eq!(s.len(), 2);
+    assert_eq!(s[0].words, 1);
+}
+
+#[test]
+fn a_fragment_is_never_marked_on_its_own() {
+    let text = format!("Posted.\n\nFor v1:\n\n{LONG_CLEAN}");
+    let r = engine(Some(10.0)).score(&text, &en()).unwrap();
+    for s in &r.spans {
+        let words = s.text.split_whitespace().count();
+        assert!(words >= 5, "fragment scored on its own: {:?}", s.text);
+    }
+    // And a text made only of fragments is not judged at all.
+    let only = "Posted.\n\nFor v1:\n\nDone.\n\nNext.\n\nShipped.\n\nMerged.\n\nClosed.\n\nFixed.";
+    let r = engine(Some(10.0)).score(only, &en()).unwrap();
+    assert!(!r.doc.assessable, "{:?}", r.doc);
 }
 
 #[test]
 fn spans_carry_signals_and_offsets() {
-    let text = "Great question! This report delves into the rich tapestry of data.";
+    let text = &format!("Great question! This report delves into the rich tapestry of data. {LONG_CLEAN}");
     let r = engine(None).score(text, &en()).unwrap();
     assert!(!r.spans.is_empty());
     for s in &r.spans {
@@ -51,8 +124,9 @@ fn spans_carry_signals_and_offsets() {
         }
     }
     assert!(r.summary.top_signals.contains(&"excess_vocab".to_string()));
-    assert_eq!(r.spans[r.summary.worst_spans[0]].text, "Great question!");
-    assert_eq!(r.summary.worst_spans.len(), 2);
+    // "Great question!" is a fragment, so it is judged with the sentence it opens.
+    let worst = &r.spans[r.summary.worst_spans[0]];
+    assert!(worst.text.starts_with("Great question!") && worst.text.contains("delves"), "{:?}", worst.text);
 }
 
 #[test]
@@ -62,9 +136,10 @@ fn worst_decile_bonus_lifts_doc_above_mean() {
     let r = engine(None).score(&text, &en()).unwrap();
     let sentences = 5.0;
     let worst = r.spans.iter().map(|s| s.score).fold(0.0, f32::max);
+    let score = r.doc.score.unwrap();
     // The mean alone would be well below the worst sentence; the bonus moves part of the way.
-    assert!(r.doc.score > 0.0 && r.doc.score < worst);
-    assert!(r.doc.score > worst / sentences / 3.0);
+    assert!(score > 0.0 && score < worst);
+    assert!(score > worst / sentences / 3.0);
 }
 
 #[test]
@@ -77,17 +152,23 @@ fn gate_threshold() {
 
 #[test]
 fn diff_reports_both() {
-    let d = engine(None).diff(LONG_CLEAN, "We delve into it.", &en()).unwrap();
+    let polished = "In today's fast-paced world, it is important to note that the commute delves into the \
+                   rich tapestry of urban life. The bus was late again, so I walked the last mile along \
+                   the canal, where a heron stood on the lock gate and ignored me entirely.";
+    let d = engine(None).diff(LONG_CLEAN, polished, &en()).unwrap();
     assert!(d.edit.word_levenshtein_ratio > 0.5);
-    assert!(d.score_delta > 0.0);
+    assert!(d.score_delta.unwrap() > 0.0);
 }
 
 #[test]
-fn unsupported_language_skips_model() {
-    let e =
-        Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), Calibration::placeholder());
+fn unsupported_language_is_refused_before_the_model_runs() {
+    // French has neither rules nor a calibration here: the refusal comes first, and the
+    // model never gets a chance to call the text clean.
+    let e = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), calibration());
     let r = e.score(LONG_CLEAN, &Options { lang: Some(Lang::new("fr")), format: Format::Plain }).unwrap();
-    assert!(r.notes.iter().any(|n| n.contains("does not cover fr")));
+    assert!(!r.doc.assessable);
+    assert_eq!(r.doc.level, None);
+    assert_eq!(r.doc.reason.as_deref(), Some("Only English is supported in this version. No assessment."));
 }
 
 #[test]
@@ -113,7 +194,8 @@ fn oversized_input_is_refused() {
 fn surface_attacks_are_normalised_and_offsets_still_point_into_the_input() {
     let e = engine(None);
     // Cyrillic "с" and "а", a zero-width space inside a word, and a non-breaking space.
-    let attacked = "Great question! \u{0441}omp\u{0430}re the\u{200b} rich tapestry of\u{00a0}data.";
+    let attacked =
+        &format!("Great question! \u{0441}omp\u{0430}re the\u{200b} rich tapestry of\u{00a0}data. {LONG_CLEAN}");
     let r = e.score(attacked, &en()).unwrap();
     assert!(r.notes.iter().any(|n| n.contains("normalised the input")));
     assert!(!r.spans.is_empty());
@@ -124,7 +206,7 @@ fn surface_attacks_are_normalised_and_offsets_still_point_into_the_input() {
         }
     }
     // The attacked text must still be recognised: the same signals fire as on clean text.
-    let clean = e.score("Great question! Compare the rich tapestry of data.", &en()).unwrap();
+    let clean = e.score(&format!("Great question! Compare the rich tapestry of data. {LONG_CLEAN}"), &en()).unwrap();
     let fams = |x: &Report| {
         let mut v: Vec<String> = x.spans.iter().flat_map(|s| s.signals.clone()).collect();
         v.sort();

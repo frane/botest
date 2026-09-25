@@ -12,6 +12,15 @@
   detector, so shipping it would have made this a humanizer. Spans are described as
   sentences that read as generated, never as a list to rewrite, and `gate` is a
   data-hygiene check.
+- No verdict without a calibration. A language with no fitted calibration, or a text
+  with fewer than 30 words in sentences long enough to score, returns `score`, `level`
+  and `confidence` as null with `assessable: false` and one sentence in `reason`, in
+  the CLI, the HTTP server and the MCP server alike; `gate` refuses such a text
+  instead of passing it. A missing level is not a clean level.
+- Fragments are never marked on their own. A sentence under five words is folded into
+  its neighbour inside the same paragraph, heading or list item for scoring; one that
+  stands alone gets no level and no span. The rule layer still sees every sentence, so
+  signals that depend on fragments keep firing.
 - Inference-time normalisation: NFKC, invisible format characters, confusables
   folded to Latin, odd spacing collapsed, with offsets mapped back so spans still
   point into the caller's text.

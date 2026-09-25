@@ -17,8 +17,7 @@ pub const HEADER_CLEAN: &str = "nothing here reads as generated.";
 pub const HEADER_LIGHT: &str = "only light marks, none of them heavy.";
 
 /// Every fixed string above, for the self-check test.
-pub const STATIC: &[&str] =
-    &[ABOUT, TOOL_SCORE, TOOL_GATE, MCP_INSTRUCTIONS, NO_MODEL, HEADER_CLEAN, HEADER_LIGHT];
+pub const STATIC: &[&str] = &[ABOUT, TOOL_SCORE, TOOL_GATE, MCP_INSTRUCTIONS, NO_MODEL, HEADER_CLEAN, HEADER_LIGHT];
 
 /// "The honest thing is: four of these sentences carry nothing."
 pub fn header(heavy_or_moderate: usize, light: usize) -> String {

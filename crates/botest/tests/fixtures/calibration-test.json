@@ -1,0 +1,28 @@
+{
+  "version": "test-fixture-0",
+  "note": "Test fixture only, never shipped. Same hand-set values as placeholder-0 with English marked calibrated, so that the end-to-end tests exercise the scoring path instead of the no-calibration refusal. Any number produced with this file is a test artefact, not a measurement.",
+  "fusion": {
+    "worst_decile_bonus": 0.25,
+    "min_words_for_model": 30
+  },
+  "default": {
+    "calibrated": false,
+    "temperature": 1.0,
+    "model_weight": 0.5,
+    "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+  },
+  "languages": {
+    "en": {
+      "calibrated": true,
+      "temperature": 1.0,
+      "model_weight": 0.5,
+      "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+    },
+    "de": {
+      "calibrated": false,
+      "temperature": 1.0,
+      "model_weight": 0.5,
+      "thresholds": { "light": 0.15, "moderate": 0.35, "heavy": 0.6 }
+    }
+  }
+}

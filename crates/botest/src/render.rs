@@ -40,8 +40,23 @@ fn one_line(s: &str, max: usize) -> String {
     format!("{}...", cut.trim_end())
 }
 
+fn level_or_none(l: Option<Level>) -> String {
+    l.map(|l| l.to_string()).unwrap_or_else(|| "none".to_string())
+}
+
+fn num_or_dash(v: Option<f32>) -> String {
+    v.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".to_string())
+}
+
 pub fn report(text: &str, r: &Report, style: &Style, show_text: bool) -> String {
     let mut out = String::new();
+    if !r.doc.assessable {
+        let reason = r.doc.reason.as_deref().unwrap_or("No assessment.");
+        let _ = writeln!(out, "{reason}");
+        let _ = writeln!(out, "{}", style.dim(&format!("{} words, lang {}", r.doc.words, r.lang)));
+        let _ = writeln!(out, "{}", style.dim(FOOTER));
+        return out;
+    }
     let strong = r.spans.iter().filter(|s| s.level >= Level::Moderate).count();
     let light = r.spans.iter().filter(|s| s.level == Level::Light).count();
     let _ = writeln!(out, "{}", copy::header(strong, light));
@@ -49,10 +64,10 @@ pub fn report(text: &str, r: &Report, style: &Style, show_text: bool) -> String 
         out,
         "{}",
         style.dim(&format!(
-            "level {}, score {:.2}, confidence {:.2}{}, {} words, lang {}",
-            r.doc.level,
-            r.doc.score,
-            r.doc.confidence,
+            "level {}, score {}, confidence {}{}, {} words, lang {}",
+            level_or_none(r.doc.level),
+            num_or_dash(r.doc.score),
+            num_or_dash(r.doc.confidence),
             if r.doc.low_confidence { " (low)" } else { "" },
             r.doc.words,
             r.lang
@@ -103,7 +118,8 @@ pub fn report(text: &str, r: &Report, style: &Style, show_text: bool) -> String 
 
 pub fn gate(g: &GateOut, style: &Style) -> String {
     let verdict = if g.pass { "pass" } else { "fail" };
-    let mut out = format!("gate {verdict}: score {:.2} against max {:.2} (level {})\n", g.score, g.max, g.level);
+    let mut out =
+        format!("gate {verdict}: score {:.2} against max {:.2} (level {})\n", g.score, g.max, level_or_none(g.level));
     if !g.pass {
         for &i in &g.report.summary.worst_spans {
             let s = &g.report.spans[i];
@@ -126,18 +142,25 @@ pub fn diff(d: &DiffOut, style: &Style) -> String {
     );
     let _ = writeln!(
         out,
-        "a: {} score {:.2}, {} words",
-        style.paint(d.a.doc.level, &format!("[{}]", d.a.doc.level)),
-        d.a.doc.score,
+        "a: {} score {}, {} words",
+        style.paint(d.a.doc.level.unwrap_or(Level::Clean), &format!("[{}]", level_or_none(d.a.doc.level))),
+        num_or_dash(d.a.doc.score),
         e.words_a
     );
     let _ = writeln!(
         out,
-        "b: {} score {:.2}, {} words",
-        style.paint(d.b.doc.level, &format!("[{}]", d.b.doc.level)),
-        d.b.doc.score,
+        "b: {} score {}, {} words",
+        style.paint(d.b.doc.level.unwrap_or(Level::Clean), &format!("[{}]", level_or_none(d.b.doc.level))),
+        num_or_dash(d.b.doc.score),
         e.words_b
     );
-    let _ = writeln!(out, "score change b minus a: {:+.2}", d.score_delta);
+    match d.score_delta {
+        Some(v) => {
+            let _ = writeln!(out, "score change b minus a: {v:+.2}");
+        }
+        None => {
+            let _ = writeln!(out, "score change b minus a: not comparable");
+        }
+    }
     out
 }

@@ -6,9 +6,20 @@ use serde_json::Value;
 const SLOP: &str = "Great question! In today's fast-paced world, effective communication plays a crucial role in fostering collaboration, innovation, and growth. It's not about talking more, it's about listening better. I hope this helps!";
 const PLAIN: &str = "I left the house at six. The bus was late again, so I walked the last mile along the canal, where a heron stood on the lock gate and ignored me.";
 
+/// A hand-set calibration that marks English calibrated, so these tests exercise
+/// scoring rather than the no-calibration refusal. `refusals` covers that path.
+const CAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/calibration-test.json");
+
 fn cli() -> Command {
     let mut c = Command::cargo_bin("botest").unwrap();
-    c.env_remove("BOTEST_MODEL_DIR").env("NO_COLOR", "1");
+    c.env_remove("BOTEST_MODEL_DIR").env("NO_COLOR", "1").env("BOTEST_CALIBRATION", CAL);
+    c
+}
+
+/// The binary with the built-in calibration, which is fitted for no language.
+fn uncalibrated_cli() -> Command {
+    let mut c = Command::cargo_bin("botest").unwrap();
+    c.env_remove("BOTEST_MODEL_DIR").env_remove("BOTEST_CALIBRATION").env("NO_COLOR", "1");
     c
 }
 
@@ -42,6 +53,74 @@ fn score_stdin_matches_contract() {
     }
     let text = String::from_utf8(out).unwrap();
     assert!(!text.contains("\"AI\"") && !text.contains("probability"));
+}
+
+const GERMAN_SLOP: &str = "Im digitalen Zeitalter ist es von entscheidender Bedeutung, die vielfältigen Facetten der Nachhaltigkeit zu beleuchten. Dieser Bericht taucht tief in das reiche Geflecht der Lieferketten ein und beleuchtet die zentralen Erkenntnisse jener Entwicklung.";
+
+#[test]
+fn a_language_without_a_calibration_gets_no_level() {
+    // Human output: one line, no level, no highlights.
+    let out = cli()
+        .args(["report", "--brief", "--lang", "de", "--no-model"])
+        .write_stdin(GERMAN_SLOP)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let s = String::from_utf8(out).unwrap();
+    assert!(s.starts_with("Only English is supported in this version. No assessment."), "{s}");
+    assert!(!s.to_lowercase().contains("clean"), "{s}");
+
+    // JSON: level null, calibrated false, one reason.
+    let v = json(
+        &cli()
+            .args(["score", "--lang", "de", "--no-model"])
+            .write_stdin(GERMAN_SLOP)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    );
+    assert!(v["doc"]["level"].is_null());
+    assert!(v["doc"]["score"].is_null());
+    assert_eq!(v["doc"]["assessable"], false);
+    assert_eq!(v["calibration"]["calibrated"], false);
+    assert_eq!(v["doc"]["reason"], "Only English is supported in this version. No assessment.");
+    assert!(v["spans"].as_array().unwrap().is_empty());
+
+    // The same holds for English when no calibration is loaded at all.
+    let v = json(
+        &uncalibrated_cli()
+            .args(["score", "--lang", "en", "--no-model"])
+            .write_stdin(SLOP)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    );
+    assert!(v["doc"]["level"].is_null());
+    assert_eq!(v["doc"]["assessable"], false);
+}
+
+#[test]
+fn a_text_too_short_to_judge_gets_no_level() {
+    let v = json(
+        &cli()
+            .args(["score", "--lang", "en", "--no-model"])
+            .write_stdin("Posted. For v1: done.")
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    );
+    assert!(v["doc"]["level"].is_null());
+    assert_eq!(v["doc"]["assessable"], false);
+    assert!(v["doc"]["reason"].as_str().unwrap().starts_with("Too short to judge"));
+    assert!(v["spans"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -103,7 +182,9 @@ fn mcp_over_stdio() {
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
-        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"gate","arguments":{"text":"Great question! We delve into it.","max":0.1,"lang":"en"}}}"#,
+        &format!(
+            r#"{{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{{"name":"gate","arguments":{{"text":"{SLOP}","max":0.1,"lang":"en"}}}}}}"#
+        ),
         "not json",
     ]
     .join("\n");
