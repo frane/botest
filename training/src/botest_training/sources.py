@@ -695,8 +695,8 @@ def id_newspapers(limit: int, seed: int) -> Iterator[dict]:
 # Localized Stack Exchange dumps: the only dated forum writing available in any
 # language other than English, and only these four have one. Every post carries a
 # CreationDate, so the pre-2022 filter is per row rather than per snapshot. The archive
-# is downloaded once, Posts.xml is streamed straight out of it into the parser, and the
-# archive is removed afterwards; the uncompressed XML is never written to disk.
+# is downloaded once into ~/.cache/botest/dumps and Posts.xml is streamed straight out
+# of it into the parser, so the uncompressed XML never touches the disk.
 SE_SITES = {
     "es": "es.stackoverflow.com",
     "pt": "pt.stackoverflow.com",
@@ -733,12 +733,15 @@ def _se_archive(site: str) -> Path:
     return path
 
 
-def stackexchange_local(limit: int, seed: int, lang: str, keep_archive: bool = False) -> Iterator[dict]:
+def stackexchange_local(limit: int, seed: int, lang: str, keep_archive: bool = True) -> Iterator[dict]:
     """Questions and answers from the localized Stack Overflow of `lang`, created
     before 2022. Forum register, which most languages have no dated source for."""
     import subprocess
     import xml.etree.ElementTree as ET
 
+    # The archive is kept in ~/.cache/botest/dumps: a language's data is built three
+    # times in one run and re-downloading half a gigabyte each time is the slowest part
+    # of the round. Delete that directory when the round is over.
     site = SE_SITES[lang]
     archive = _se_archive(site)
     proc = subprocess.Popen(
