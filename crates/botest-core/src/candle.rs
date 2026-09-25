@@ -453,10 +453,18 @@ impl CandleScorer {
             info: ModelInfo {
                 name: manifest.name,
                 revision: manifest.revision,
-                quant: match precision {
-                    Precision::F32 => "f32".into(),
-                    Precision::Q8_0 => "q8_0".into(),
-                    Precision::Q8_0Weights => "q8_0-weights".into(),
+                // The exception list is part of the answer to "what precision ran":
+                // "q8_0" alone would overstate it when the whole feed-forward is f32.
+                quant: {
+                    let base = match precision {
+                        Precision::F32 => "f32",
+                        Precision::Q8_0 => "q8_0",
+                        Precision::Q8_0Weights => "q8_0-weights",
+                    };
+                    match (precision, manifest.f32_layers.as_slice()) {
+                        (Precision::F32, _) | (_, []) => base.to_string(),
+                        (_, keep) => format!("{base} except {}", keep.join(", ")),
+                    }
                 },
                 languages: manifest.languages,
             },
