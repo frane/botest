@@ -11,11 +11,11 @@ The numbers that count. Nothing in this set was available to training:
   row, plus essay-mill prose whose dates cannot be verified (see training/DATING.md)
 
 Model: round 5, mmBERT-small with a four-level token head, Q8_0 through the shipped
-Rust path. Reproduce with:
+Rust path. Round 6 was measured on the same sets and is not shipped: it removed the
+penalty that surface attacks used to cost (eval/ATTACKED.md) and missed its
+pre-registered clean bar by 0.3 points doing it. Reproduce either with:
 
-    ./target/release/botest-eval --model-dir training/runs/v1/r4/model \
-      --calibration training/runs/v1/r4/model/calibration.json \
-      --data training/runs/v1/heldout/test.jsonl --gates
+    eval/round.sh r5        # or r6: clean and attacked sets, tables and operating point
 
 ## What it says, against the repository fixtures
 
@@ -42,10 +42,14 @@ removed it without trading away recall, which rose in every domain.
 
 What this does not say. The held-out generators are open-weights families; closed
 frontier models appear in training and are therefore not part of this number. The
-human side is three domains. German is out of scope for v1 and unmeasured. And a
-false-positive rate measured on text that certainly predates generated writing is
-the friendliest case: a 2026 forum post may contain generated passages, and this
-evaluation cannot tell a true positive from a false one there.
+human side is three domains, all of them careful registers: there is no chat, no
+messaging, no lowercase run-on writing, so the false-positive rate says nothing about
+that register. Languages other than English are unmeasured here and the tool refuses
+to judge them at all; the languages round (training/LANGUAGES.md) builds a frozen
+held-out set per language and publishes a table for each, including the ones that
+fail. And a false-positive rate measured on text that certainly predates generated
+writing is the friendliest case: a 2026 forum post may contain generated passages, and
+this evaluation cannot tell a true positive from a false one there.
 
 ## Full output
 
