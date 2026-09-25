@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Poursuis le début ci-dessous jusqu''à en faire un texte achevé d''environ {words} mots, dans le même registre. Ne répète pas le début.
+
+
+    Début :
+
+    {text}'
+  polish:
+    heavy: 'Refais ce passage dans ta propre version claire du même contenu. Ne renvoie que le passage.
+
+
+      {text}'
+    light: 'Relis ce passage : corrige les fautes, laisse la voix intacte. Ne renvoie que le passage.
+
+
+      {text}'
+    medium: 'Modifie ce passage pour qu''il se lise plus facilement, en gardant son contenu. Ne renvoie que le passage.
+
+
+      {text}'
+train:
+  mirror: 'Écris un texte d''environ {words} mots sur le même sujet que le passage ci-dessous et dans le même genre. Écris ton propre texte ; ne copie pas et ne résume pas le passage.
+
+
+    Passage :
+
+    {text}'
+  polish:
+    heavy: 'Réécris ce paragraphe dans une prose claire et actuelle pour les lecteurs d''aujourd''hui. Garde le sens et la langue. Ne renvoie que le paragraphe.
+
+
+      {text}'
+    light: 'Corrige les erreurs de ce paragraphe et lisse la formulation là où c''est nécessaire. Garde le sens et la langue. Ne renvoie que le paragraphe.
+
+
+      {text}'
+    medium: 'Retravaille ce paragraphe pour gagner en clarté et en fluidité. Garde le sens et la langue. Ne renvoie que le paragraphe.
+
+
+      {text}'

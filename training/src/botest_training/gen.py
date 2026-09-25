@@ -40,40 +40,29 @@ import yaml
 
 from .labels import word_edit_ratio
 
-# Held-out evaluation uses different instructions from training, so the eval does not
-# reward a model that memorised one prompt shape.
-HELDOUT_PROMPTS = {
-    "mirror": {
-        "en": "Continue and complete the opening below into a finished passage of roughly {words} words, in the same register. Do not repeat the opening.\n\nOpening:\n{text}",
-        "de": "Führe den folgenden Anfang zu einem fertigen Text von etwa {words} Wörtern aus, im selben Register. Wiederhole den Anfang nicht.\n\nAnfang:\n{text}",
-    },
-    "polish": {
-        "light": {"en": "Copy-edit this passage: fix mistakes, leave the voice alone. Return the passage only.\n\n{text}", "de": "Lektoriere diesen Text: korrigiere Fehler, lass die Stimme unangetastet. Gib nur den Text zurück.\n\n{text}"},
-        "medium": {"en": "Edit this passage so it reads more smoothly, keeping its content. Return the passage only.\n\n{text}", "de": "Überarbeite diesen Text, damit er flüssiger liest, mit gleichem Inhalt. Gib nur den Text zurück.\n\n{text}"},
-        "heavy": {"en": "Rework this passage into your own clear version of the same content. Return the passage only.\n\n{text}", "de": "Arbeite diesen Text in deine eigene klare Fassung desselben Inhalts um. Gib nur den Text zurück.\n\n{text}"},
-    },
-}
+# Prompts live in training/prompts/<lang>.yaml, one file per language, so adding a
+# language is adding data rather than editing code. Each file has `train` and
+# `heldout` sections; held-out evaluation uses different instructions so the eval does
+# not reward a model that memorised one prompt shape.
+PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
-PROMPTS = {
-    "mirror": {
-        "en": "Write a text of about {words} words on the same subject as the passage below, in the same genre. Write your own text; do not copy or summarise the passage.\n\nPassage:\n{text}",
-        "de": "Schreibe einen Text von etwa {words} Wörtern zum selben Thema wie der folgende Abschnitt und in derselben Textsorte. Schreibe einen eigenen Text; kopiere oder fasse den Abschnitt nicht zusammen.\n\nAbschnitt:\n{text}",
-    },
-    "polish": {
-        "light": {
-            "en": "Please fix any errors in this paragraph and smooth the wording where needed. Keep the meaning and the language. Return only the paragraph.\n\n{text}",
-            "de": "Bitte korrigiere Fehler in diesem Absatz und glätte die Formulierung, wo nötig. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.\n\n{text}",
-        },
-        "medium": {
-            "en": "Please polish this paragraph to improve clarity and flow. Keep the meaning and the language. Return only the paragraph.\n\n{text}",
-            "de": "Bitte überarbeite diesen Absatz, damit er klarer und flüssiger wird. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.\n\n{text}",
-        },
-        "heavy": {
-            "en": "Rewrite this paragraph in clear, modern prose for today's readers. Keep the meaning and the language. Return only the paragraph.\n\n{text}",
-            "de": "Schreibe diesen Absatz in klarer, moderner Prosa für heutige Leser neu. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.\n\n{text}",
-        },
-    },
-}
+
+def prompt_languages() -> list[str]:
+    return sorted(p.stem for p in PROMPT_DIR.glob("*.yaml"))
+
+
+def prompts_for(lang: str) -> dict:
+    p = PROMPT_DIR / f"{lang}.yaml"
+    if not p.exists():
+        raise SystemExit(f"no prompts for {lang}: write {p} (see prompts/README.md)")
+    d = yaml.safe_load(p.read_text())
+    for section in ("train", "heldout"):
+        if "{text}" not in d[section]["mirror"] or "{words}" not in d[section]["mirror"]:
+            raise SystemExit(f"{p}: {section}.mirror must use {{words}} and {{text}}")
+        for level in ("light", "medium", "heavy"):
+            if "{text}" not in d[section]["polish"][level]:
+                raise SystemExit(f"{p}: {section}.polish.{level} must use {{text}}")
+    return d
 
 
 def prices() -> dict:
@@ -83,7 +72,7 @@ def prices() -> dict:
 
 def build_jobs(args) -> list[dict]:
     rng = random.Random(args.seed)
-    templates = HELDOUT_PROMPTS if getattr(args, "prompt_set", "train") == "heldout" else PROMPTS
+    templates = prompts_for(args.lang)[getattr(args, "prompt_set", "train")]
     jobs = []
     if args.mode == "fresh":
         for i, line in enumerate(Path(args.input).read_text().splitlines()):
@@ -100,10 +89,10 @@ def build_jobs(args) -> list[dict]:
             words = len(r["text"].split())
             if args.mode == "mirror":
                 opening = " ".join(r["text"].split()[: max(12, words // 5)]) if args.prompt_set == "heldout" else r["text"]
-                p = templates["mirror"][args.lang].format(words=words, text=opening)
+                p = templates["mirror"].format(words=words, text=opening)
             else:
                 level = rng.choice(["light", "medium", "heavy"])
-                p = templates["polish"][level][args.lang].format(text=r["text"])
+                p = templates["polish"][level].format(text=r["text"])
             jobs.append({"prompt": p, "lang": args.lang, "domain": r["domain"], "src": r, "n": i,
                          "level": None if args.mode == "mirror" else level})
     return jobs[: args.limit]
@@ -332,7 +321,7 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=1500)
     ap.add_argument("--models", required=True, help="comma-separated; jobs are spread round-robin")
     ap.add_argument("--input", required=True)
-    ap.add_argument("--lang", choices=["en", "de"], required=True)
+    ap.add_argument("--lang", required=True, help="a language with a file in training/prompts/")
     ap.add_argument("--prompt-set", choices=["train", "heldout"], default="train",
                     help="heldout uses instruction wording that never appears in training")
     ap.add_argument("--domain", default=None, help="comma-separated domains to draw from, for targeted rounds")

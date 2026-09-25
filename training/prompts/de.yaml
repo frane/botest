@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Führe den folgenden Anfang zu einem fertigen Text von etwa {words} Wörtern aus, im selben Register. Wiederhole den Anfang nicht.
+
+
+    Anfang:
+
+    {text}'
+  polish:
+    heavy: 'Arbeite diesen Text in deine eigene klare Fassung desselben Inhalts um. Gib nur den Text zurück.
+
+
+      {text}'
+    light: 'Lektoriere diesen Text: korrigiere Fehler, lass die Stimme unangetastet. Gib nur den Text zurück.
+
+
+      {text}'
+    medium: 'Überarbeite diesen Text, damit er flüssiger liest, mit gleichem Inhalt. Gib nur den Text zurück.
+
+
+      {text}'
+train:
+  mirror: 'Schreibe einen Text von etwa {words} Wörtern zum selben Thema wie der folgende Abschnitt und in derselben Textsorte. Schreibe einen eigenen Text; kopiere oder fasse den Abschnitt nicht zusammen.
+
+
+    Abschnitt:
+
+    {text}'
+  polish:
+    heavy: 'Schreibe diesen Absatz in klarer, moderner Prosa für heutige Leser neu. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+
+
+      {text}'
+    light: 'Bitte korrigiere Fehler in diesem Absatz und glätte die Formulierung, wo nötig. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+
+
+      {text}'
+    medium: 'Bitte überarbeite diesen Absatz, damit er klarer und flüssiger wird. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+
+
+      {text}'

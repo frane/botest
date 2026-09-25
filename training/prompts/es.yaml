@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Continúa el comienzo siguiente hasta convertirlo en un texto acabado de unas {words} palabras, en el mismo registro. No repitas el comienzo.
+
+
+    Comienzo:
+
+    {text}'
+  polish:
+    heavy: 'Rehaz este fragmento en tu propia versión clara del mismo contenido. Devuelve solo el fragmento.
+
+
+      {text}'
+    light: 'Corrige este fragmento: arregla los errores y deja la voz intacta. Devuelve solo el fragmento.
+
+
+      {text}'
+    medium: 'Edita este fragmento para que se lea con más fluidez, manteniendo su contenido. Devuelve solo el fragmento.
+
+
+      {text}'
+train:
+  mirror: 'Escribe un texto de unas {words} palabras sobre el mismo tema que el fragmento siguiente y del mismo género. Escribe tu propio texto; no copies ni resumas el fragmento.
+
+
+    Fragmento:
+
+    {text}'
+  polish:
+    heavy: 'Reescribe este párrafo en una prosa clara y actual para los lectores de hoy. Conserva el significado y el idioma. Devuelve solo el párrafo.
+
+
+      {text}'
+    light: 'Por favor, corrige los errores de este párrafo y suaviza la redacción donde haga falta. Conserva el significado y el idioma. Devuelve solo el párrafo.
+
+
+      {text}'
+    medium: 'Por favor, pule este párrafo para que gane claridad y fluidez. Conserva el significado y el idioma. Devuelve solo el párrafo.
+
+
+      {text}'

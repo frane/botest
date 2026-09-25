@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Rozwiń poniższy początek w skończony tekst liczący około {words} słów, w tym samym rejestrze. Nie powtarzaj początku.
+
+
+    Początek:
+
+    {text}'
+  polish:
+    heavy: 'Przerób ten fragment na własną, klarowną wersję tej samej treści. Zwróć tylko fragment.
+
+
+      {text}'
+    light: 'Zredaguj ten fragment: popraw błędy, nie ruszaj stylu. Zwróć tylko fragment.
+
+
+      {text}'
+    medium: 'Zmień ten fragment tak, by czytało się go płynniej, zachowując treść. Zwróć tylko fragment.
+
+
+      {text}'
+train:
+  mirror: 'Napisz tekst liczący około {words} słów na ten sam temat co poniższy fragment i w tym samym gatunku. Napisz własny tekst; nie kopiuj go ani nie streszczaj.
+
+
+    Fragment:
+
+    {text}'
+  polish:
+    heavy: 'Napisz ten akapit na nowo klarowną, współczesną prozą dla dzisiejszego czytelnika. Zachowaj sens i język. Zwróć tylko akapit.
+
+
+      {text}'
+    light: 'Popraw błędy w tym akapicie i wygładź sformułowania tam, gdzie trzeba. Zachowaj sens i język. Zwróć tylko akapit.
+
+
+      {text}'
+    medium: 'Dopracuj ten akapit, żeby był jaśniejszy i płynniejszy. Zachowaj sens i język. Zwróć tylko akapit.
+
+
+      {text}'

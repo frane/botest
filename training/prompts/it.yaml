@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Prosegui l''inizio qui sotto fino a farne un testo compiuto di circa {words} parole, nello stesso registro. Non ripetere l''inizio.
+
+
+    Inizio:
+
+    {text}'
+  polish:
+    heavy: 'Rifai questo brano nella tua versione chiara dello stesso contenuto. Restituisci solo il brano.
+
+
+      {text}'
+    light: 'Rivedi questo brano: correggi gli errori, lascia intatta la voce. Restituisci solo il brano.
+
+
+      {text}'
+    medium: 'Modifica questo brano perché si legga più agevolmente, mantenendone il contenuto. Restituisci solo il brano.
+
+
+      {text}'
+train:
+  mirror: 'Scrivi un testo di circa {words} parole sullo stesso argomento del brano qui sotto e dello stesso genere. Scrivi un testo tuo; non copiare né riassumere il brano.
+
+
+    Brano:
+
+    {text}'
+  polish:
+    heavy: 'Riscrivi questo paragrafo in una prosa chiara e attuale per i lettori di oggi. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+
+
+      {text}'
+    light: 'Correggi gli errori di questo paragrafo e sistema la formulazione dove serve. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+
+
+      {text}'
+    medium: 'Rifinisci questo paragrafo perché risulti più chiaro e scorrevole. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+
+
+      {text}'

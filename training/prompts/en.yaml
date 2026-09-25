@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Continue and complete the opening below into a finished passage of roughly {words} words, in the same register. Do not repeat the opening.
+
+
+    Opening:
+
+    {text}'
+  polish:
+    heavy: 'Rework this passage into your own clear version of the same content. Return the passage only.
+
+
+      {text}'
+    light: 'Copy-edit this passage: fix mistakes, leave the voice alone. Return the passage only.
+
+
+      {text}'
+    medium: 'Edit this passage so it reads more smoothly, keeping its content. Return the passage only.
+
+
+      {text}'
+train:
+  mirror: 'Write a text of about {words} words on the same subject as the passage below, in the same genre. Write your own text; do not copy or summarise the passage.
+
+
+    Passage:
+
+    {text}'
+  polish:
+    heavy: 'Rewrite this paragraph in clear, modern prose for today''s readers. Keep the meaning and the language. Return only the paragraph.
+
+
+      {text}'
+    light: 'Please fix any errors in this paragraph and smooth the wording where needed. Keep the meaning and the language. Return only the paragraph.
+
+
+      {text}'
+    medium: 'Please polish this paragraph to improve clarity and flow. Keep the meaning and the language. Return only the paragraph.
+
+
+      {text}'

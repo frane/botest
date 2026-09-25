@@ -1,7 +1,8 @@
 """PyTorch reference with Q8_0-rounded weights (slice 3).
 
-Rounds the same matrices the Rust scorer quantises (every linear layer whose input
-width is a multiple of 32, except the classifier) exactly as ggml's Q8_0 does:
+Rounds the same matrices the Rust scorer quantises - every linear layer whose input
+width is a multiple of 32, except the classifier and except the layers `model.toml`
+lists in `f32_layers`, which the scorer keeps in f32 - exactly as ggml's Q8_0 does:
 blocks of 32 along the input dimension, scale d = absmax / 127 in f32 for
 rounding, stored and applied as f16. Activations stay f32. The Rust
 Precision::Q8_0Weights path must match this within [q8_weights_vs_pytorch].
@@ -12,6 +13,8 @@ Precision::Q8_0Weights path must match this within [q8_weights_vs_pytorch].
 import json
 import sys
 from pathlib import Path
+
+import tomllib
 
 import torch
 from tokenizers import Tokenizer
@@ -31,9 +34,13 @@ def q8_0(w: torch.Tensor) -> torch.Tensor:
 
 def main() -> None:
     d = Path(sys.argv[1])
+    manifest = tomllib.loads((d / "model.toml").read_text()) if (d / "model.toml").exists() else {}
+    keep_f32 = manifest.get("f32_layers", [])
     model = AutoModelForTokenClassification.from_pretrained(d, attn_implementation="eager", dtype=torch.float32).eval()
     with torch.no_grad():
         for name, p in model.named_parameters():
+            if any(k in name for k in keep_f32):
+                continue
             if p.dim() == 2 and "classifier" not in name and "embeddings" not in name and p.shape[1] % 32 == 0:
                 p.copy_(q8_0(p))
     tok = Tokenizer.from_file(str(d / "tokenizer.json"))

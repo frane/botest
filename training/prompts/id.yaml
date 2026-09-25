@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Lanjutkan awalan di bawah ini menjadi teks utuh sepanjang kira-kira {words} kata, dalam ragam yang sama. Jangan mengulang awalannya.
+
+
+    Awalan:
+
+    {text}'
+  polish:
+    heavy: 'Susun ulang petikan ini menjadi versimu sendiri yang jernih dari isi yang sama. Kembalikan petikannya saja.
+
+
+      {text}'
+    light: 'Sunting petikan ini: betulkan kesalahannya, biarkan suaranya apa adanya. Kembalikan petikannya saja.
+
+
+      {text}'
+    medium: 'Sunting petikan ini agar lebih enak dibaca, dengan isi yang tetap. Kembalikan petikannya saja.
+
+
+      {text}'
+train:
+  mirror: 'Tulis teks sepanjang kira-kira {words} kata tentang topik yang sama dengan petikan di bawah dan dalam genre yang sama. Tulis teksmu sendiri; jangan menyalin atau meringkas petikan itu.
+
+
+    Petikan:
+
+    {text}'
+  polish:
+    heavy: 'Tulis ulang paragraf ini dalam prosa yang jernih dan kekinian untuk pembaca masa kini. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+
+
+      {text}'
+    light: 'Perbaiki kesalahan dalam paragraf ini dan haluskan perumusannya bila perlu. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+
+
+      {text}'
+    medium: 'Poles paragraf ini agar lebih jelas dan mengalir. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+
+
+      {text}'

@@ -69,9 +69,16 @@ def main() -> None:
         f'name = "{name}"\nrepo = "{args.base}"\nrevision = "{revision}"\nformat = "candle-modernbert-token"\n'
         f'quant = "q8_0"\nlanguages = [{langs}]\nweights = "model.safetensors"\n'
         f"trained = {'true' if args.trained or args.from_checkpoint else 'false'}\n"
-        # Q8_0 everywhere moved the smoke model's genericness by up to 0.24; keeping
-        # these in f32 held it to 0.018 (parity test q8_candle_matches_f32).
-        'f32_layers = ["head.dense", "mlp.Wo"]\n'
+        # Which layers may be quantised is measured per model, never assumed, with
+        # parity test q8_candle_matches_f32 (bound 0.05 on the genericness probability):
+        #   smoke head, Q8_0 everywhere            0.236
+        #   round 5, head.dense + mlp.Wo in f32    0.032  pass
+        #   round 6, the same list                 0.093  FAIL
+        #   round 6, the whole feed-forward f32    0.045  pass, and 33% less CPU
+        # Round 6 is more sensitive to rounding than round 5, and no single layer
+        # carries it, so the feed-forward stays f32 as a block rather than by picking
+        # the layers that happen to help on the parity texts.
+        'f32_layers = ["head.dense", "mlp.Wo", "mlp.Wi"]\n'
     )
     print(f"exported {name} ({args.base} @ {revision[:12]}) to {out}")
 

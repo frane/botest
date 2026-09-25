@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Aşağıdaki başlangıcı, aynı üslupta yaklaşık {words} kelimelik bitmiş bir metne tamamla. Başlangıcı tekrarlama.
+
+
+    Başlangıç:
+
+    {text}'
+  polish:
+    heavy: 'Bu parçayı aynı içeriğin kendi açık sürümüne dönüştür. Yalnızca parçayı döndür.
+
+
+      {text}'
+    light: 'Bu parçayı düzelt: yanlışları gider, sesi olduğu gibi bırak. Yalnızca parçayı döndür.
+
+
+      {text}'
+    medium: 'Bu parçayı içeriğini koruyarak daha akıcı okunacak biçimde düzenle. Yalnızca parçayı döndür.
+
+
+      {text}'
+train:
+  mirror: 'Aşağıdaki parçayla aynı konuda ve aynı türde, yaklaşık {words} kelimelik bir metin yaz. Kendi metnini yaz; parçayı kopyalama ya da özetleme.
+
+
+    Parça:
+
+    {text}'
+  polish:
+    heavy: 'Bu paragrafı bugünün okuru için açık, çağdaş bir düzyazıyla yeniden yaz. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+
+
+      {text}'
+    light: 'Bu paragraftaki hataları düzelt ve gerekli yerlerde anlatımı yumuşat. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+
+
+      {text}'
+    medium: 'Bu paragrafı daha anlaşılır ve akıcı olacak biçimde düzenle. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+
+
+      {text}'

@@ -1,0 +1,40 @@
+heldout:
+  mirror: 'Continua o início abaixo até formar um texto acabado de cerca de {words} palavras, no mesmo registo. Não repitas o início.
+
+
+    Início:
+
+    {text}'
+  polish:
+    heavy: 'Refaz este trecho na tua própria versão clara do mesmo conteúdo. Devolve apenas o trecho.
+
+
+      {text}'
+    light: 'Revê este trecho: corrige os erros e deixa a voz intacta. Devolve apenas o trecho.
+
+
+      {text}'
+    medium: 'Edita este trecho para que se leia com mais fluidez, mantendo o conteúdo. Devolve apenas o trecho.
+
+
+      {text}'
+train:
+  mirror: 'Escreve um texto de cerca de {words} palavras sobre o mesmo assunto do trecho abaixo e do mesmo género. Escreve um texto teu; não copies nem resumas o trecho.
+
+
+    Trecho:
+
+    {text}'
+  polish:
+    heavy: 'Reescreve este parágrafo em prosa clara e atual para os leitores de hoje. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+
+
+      {text}'
+    light: 'Por favor, corrige os erros deste parágrafo e suaviza a redação onde for preciso. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+
+
+      {text}'
+    medium: 'Por favor, aprimora este parágrafo para ganhar clareza e fluidez. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+
+
+      {text}'
