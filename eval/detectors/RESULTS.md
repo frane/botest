@@ -7,7 +7,7 @@ neutral benchmark: it holds generator families none of these detectors chose.
 
 | detector | document AUROC | TPR at 5% FPR | sentence AUROC in spliced text | inserted run stands out |
 |---|---|---|---|---|
-| this project, round 5 | 0.986 | 0.975 | 0.996 | 100% / 100% |
+| this project, round 7 | 0.988 | 0.971 | 0.995 | 100% / 100% |
 | deberta (desklib/ai-text-detector-v1.01) | 0.958 | 0.852 | 0.723 | 30% |
 | onnx (placeholder-roberta-int8) | 0.810 | 0.478 | 0.740 | 28% |
 
@@ -47,5 +47,5 @@ Reproduce:
 ```sh
 uv run eval/detectors/compare.py --detector deberta --out eval/detectors/scores_deberta.json
 uv run eval/detectors/compare.py --detector onnx --out eval/detectors/scores_onnx.json
-uv run eval/detectors/analyse.py --ours eval/runs/r5/clean.csv --ours-name "this project, round 5"
+uv run eval/detectors/analyse.py --ours eval/runs/r7_f32/clean.csv --ours-name "this project, round 7"
 ```
