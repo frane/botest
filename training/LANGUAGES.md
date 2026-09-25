@@ -126,3 +126,37 @@ Identical to English, measured on that language's own frozen held-out set:
 
 A language that misses one of these ships as not supported. The table is published for
 every language, including the ones that fail.
+
+## Adding a language
+
+Everything a language needs is data and a prompt file; no code changes.
+
+1. **Prompts.** Write `training/prompts/<lang>.yaml`, in the language itself, following
+   `training/prompts/README.md`. `uv run --with pytest pytest tests/test_prompts.py`
+   checks the shape, the placeholders, that the held-out wording differs from the
+   training wording, and that the file is not the English one in disguise.
+2. **Sources.** Add loaders to `training/src/botest_training/sources.py` if the language
+   needs one that does not exist yet, and list the language in `lang_dry.LANG_SOURCES`
+   in the order you want them drawn. Every human source must be datable before 2022,
+   per row or per snapshot, and the entry in `SOURCES` records how.
+3. **Estimate before spending.** `uv run lang_dry.py --langs <lang>` prints what the
+   generation would cost from real rows of your sources. Post it before running.
+4. **Probe.** `uv run lang_probe.py --langs <lang>` asks each generator for one text in
+   the language, for a few cents. A model that answers in the wrong language is dropped
+   for that language rather than paid 3000 times.
+5. **Build.** `uv run make_lang_configs.py --langs <lang>` writes the two configs, and
+   `./run_lang.sh <lang>` builds human rows, generated mirrors and polished pairs,
+   spliced documents in both directions, and the language's own frozen held-out set.
+   `DRY=1 ./run_lang.sh <lang>` prints the counts and costs and spends nothing.
+6. **Train and calibrate** with the joint round, then run the gates:
+   `eval/round.sh <round>` for the shared sets, and the language's own held-out set for
+   its table. The gates are the same for every language: document AUROC >= 0.93, human
+   false positives <= 5% in every domain, sentence ECE < 0.1, splice localisation >= 80%
+   in both directions.
+7. **Floors.** A language written without spaces between words needs its own
+   `min_words_for_model` and `min_sentence_words` in the calibration, because word
+   counting follows UAX #29 and makes every Han character a word.
+8. **Ship or do not.** A language that passes its gates is marked `calibrated: true` in
+   the calibration file and the tool starts giving it verdicts. A language that fails
+   stays `calibrated: false`, the tool says "no assessment" for it in one line, and the
+   table is published with the failing numbers in it.
