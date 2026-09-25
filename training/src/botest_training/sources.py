@@ -266,6 +266,9 @@ def wikipedia_2021(limit: int, seed: int, lang: str) -> Iterator[dict]:
 # `limit` paragraphs are in hand, so a 3.7 GB dump costs a few megabytes of traffic and
 # nothing on disk.
 WIKI_SNAPSHOT = "20211220"
+# Other 2021 snapshots of the same wiki, used when the first one is unavailable.
+# archive.org answers 500 now and then and the date matters, not which 2021 date.
+WIKI_FALLBACK_SNAPSHOTS = ("20211201", "20211101", "20211020", "20210901")
 WIKI_URL = "https://archive.org/download/{lang}wiki-{snap}/{lang}wiki-{snap}-pages-articles.xml.bz2"
 # Languages written without spaces between words, where a paragraph is measured in
 # characters instead.
@@ -303,16 +306,30 @@ def _wiki_paragraph_ok(p: str, lang: str) -> bool:
     return 120 <= len(p) <= 1200 if lang in NO_SPACES else _ok(p, 40, 250)
 
 
+def _wiki_stream(lang: str, snapshot: str):
+    """Open the dump, falling back to another 2021 snapshot when one is unavailable."""
+    import urllib.error
+    import urllib.request
+
+    last = None
+    for snap in (snapshot, *(s for s in WIKI_FALLBACK_SNAPSHOTS if s != snapshot)):
+        req = urllib.request.Request(WIKI_URL.format(lang=lang, snap=snap), headers=UA)
+        try:
+            return urllib.request.urlopen(req, timeout=120), snap
+        except urllib.error.HTTPError as e:
+            last = e
+    raise RuntimeError(f"no 2021 dump reachable for {lang}: {last}")
+
+
 def wikipedia_dump(limit: int, seed: int, lang: str, snapshot: str = WIKI_SNAPSHOT) -> Iterator[dict]:
     """Lead paragraphs of articles from a dated Wikipedia dump. Encyclopaedic register."""
     import bz2
     import urllib.request
 
-    url = WIKI_URL.format(lang=lang, snap=snapshot)
-    req = urllib.request.Request(url, headers=UA)
+    stream, snapshot = _wiki_stream(lang, snapshot)
     dec = bz2.BZ2Decompressor()
     buf, n = "", 0
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with stream as r:
         while n < limit:
             chunk = r.read(1 << 20)
             if not chunk:
