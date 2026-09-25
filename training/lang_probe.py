@@ -56,7 +56,9 @@ def main() -> None:
     ap.add_argument("--langs", default=",".join(LANG_SOURCES))
     ap.add_argument("--models", default="configs/hf_models.txt")
     ap.add_argument("--out", default="runs/v1/lang_probe.jsonl")
-    ap.add_argument("--max-tokens", type=int, default=600)
+    # Same budget gen.py uses. A smaller one makes reasoning models look like they
+    # cannot write the language, when they have simply spent the budget thinking.
+    ap.add_argument("--max-tokens", type=int, default=1500)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -70,8 +72,13 @@ def main() -> None:
     if args.dry_run:
         return
 
+    import yaml
     from openai import OpenAI
 
+    # The router pins a provider per model, and reasoning models need the switch that
+    # keeps them from spending the whole budget on thinking: both live in prices.yaml
+    # and gen.py sends them, so the probe has to send them too or it measures nothing.
+    prices = yaml.safe_load((here / "configs" / "prices.yaml").read_text())["hf"]
     client = OpenAI(base_url=ROUTER, api_key=os.environ["HF_TOKEN"])
     out = here / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -88,14 +95,20 @@ def main() -> None:
             for model in models:
                 note, text = "", ""
                 t0 = time.time()
+                price = prices.get(model, {})
+                name = f"{model}:{price['provider']}" if price.get("provider") else model
                 try:
                     r = client.chat.completions.create(
-                        model=model,
+                        model=name,
                         messages=[{"role": "user", "content": prompt}],
                         max_tokens=args.max_tokens,
                         temperature=0.8,
+                        extra_body=price.get("extra") or None,
                     )
-                    text = (r.choices[0].message.content or "").strip()
+                    choice = r.choices[0]
+                    text = (choice.message.content or "").strip()
+                    if not text and choice.finish_reason == "length":
+                        note = "no text: budget spent before answering"
                 except Exception as e:
                     note = f"{type(e).__name__}: {str(e)[:60]}"
                 ok = bool(text) and looks_like(lang, text)
