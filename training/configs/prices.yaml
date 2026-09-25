@@ -22,6 +22,10 @@ hf:
   # output costs three to four times what the others cost. Left in the table for the
   # record and out of configs/hf_models.txt.
   Qwen/Qwen3.8-2.4T-A95B: {in: 2, out: 6.0, provider: deepinfra, extra: {reasoning_effort: none}}
+  # Five times the mean output price of the list, and it thinks before answering, so a
+  # thirteenth of the jobs took a third of the spend in the Spanish pilot. Out of
+  # configs/hf_models.txt for the languages round; its older version is in the held-out
+  # list, where cost per document matters less because the counts are smaller.
   moonshotai/Kimi-K3: {in: 2.85, out: 14.25, provider: deepinfra, extra: {reasoning_effort: none}}
   # max_tokens: these two think before answering and return nothing at 1500.
   tencent/Hy4-preview: {in: 0.834, out: 2.501, provider: novita, extra: {chat_template_kwargs: {enable_thinking: false}}}

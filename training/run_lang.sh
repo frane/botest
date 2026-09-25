@@ -35,25 +35,40 @@ PY
 }
 
 [ -f "$PROBE" ] || { echo "run lang_probe.py first: $PROBE is missing" >&2; exit 1; }
+# Stop before starting rather than after overspending. The figure is what this
+# language is expected to cost end to end, from the pilot's realised numbers.
+uv run budget.py check "$LANG_CODE" "${EXPECT_USD:-7}"
 TRAIN_MODELS="$(models "$LANG_CODE" "$PROBE")"
 HELDOUT_MODELS="$(tr -d ' \n' < configs/hf_models_heldout.txt)"
 echo "== $LANG_CODE: $(echo "$TRAIN_MODELS" | tr ',' '\n' | wc -l | tr -d ' ') generators for training data" >&2
 
-run() { if [ -n "$DRY" ]; then echo "+ $*" >&2; "$@" --dry-run; else "$@"; fi; }
+# Run one generation step and record what it reported spending. gen.py's last line is
+# "done: N kept, M failed, $X (cap Y)"; that X is what the provider billed, so it is
+# what goes in the ledger rather than the estimate.
+run() {
+  stage="$1"; shift
+  if [ -n "$DRY" ]; then echo "+ $*" >&2; "$@" --dry-run; return; fi
+  log="$(mktemp)"
+  "$@" 2> >(tee "$log" >&2)
+  usd="$(grep -oE '\$[0-9]+\.[0-9]+ \(cap' "$log" | tail -1 | tr -d '$' | cut -d' ' -f1)"
+  [ -n "$usd" ] && uv run budget.py add "$LANG_CODE" "$stage" "$usd"
+  rm -f "$log"
+}
 
 # 1. Human rows. The generated files in the config are optional, so this works before
 #    anything has been generated and again afterwards.
 uv run python -m botest_training.build "configs/lang/$LANG_CODE.yaml"
 
 # 2. Generated mirrors and polished pairs from the models that can write the language.
-run uv run python -m botest_training.gen --mode mirror --backend hf --models "$TRAIN_MODELS" \
+run mirror uv run python -m botest_training.gen --mode mirror --backend hf --models "$TRAIN_MODELS" \
   --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$MIRRORS" --max-usd "$CAP_MIRROR" \
   --workers 32 --out "$ROOT/gen/mirror.jsonl"
-run uv run python -m botest_training.gen --mode polish --backend hf --models "$TRAIN_MODELS" \
+run polish uv run python -m botest_training.gen --mode polish --backend hf --models "$TRAIN_MODELS" \
   --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$POLISH" --max-usd "$CAP_POLISH" \
   --workers 32 --out "$ROOT/gen/polish.jsonl"
 
 [ -n "$DRY" ] && exit 0
+uv run budget.py show >&2
 
 # 3. Mixed provenance, both directions. Free: it rearranges what we already have.
 uv run python -m botest_training.mixed --human "$ROOT/data/train.jsonl" \
@@ -72,10 +87,10 @@ uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
 # 1000 it would have added about 2.30 USD per language and pushed the round over the
 # ceiling. 900 and 400 give enough documents to measure a per-language gate to about
 # a point and a half, for about 1.20.
-uv run python -m botest_training.gen --mode mirror --backend hf --models "$HELDOUT_MODELS" \
+run heldout_mirror uv run python -m botest_training.gen --mode mirror --backend hf --models "$HELDOUT_MODELS" \
   --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 900 \
   --max-usd 2 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
-uv run python -m botest_training.gen --mode polish --backend hf --models "$HELDOUT_MODELS" \
+run heldout_polish uv run python -m botest_training.gen --mode polish --backend hf --models "$HELDOUT_MODELS" \
   --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 400 \
   --max-usd 1.5 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
 uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
