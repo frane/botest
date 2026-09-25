@@ -502,6 +502,121 @@ def mc4(limit: int, seed: int, lang: str) -> Iterator[dict]:
             return
 
 
+# News with a per-row date, in five of the target languages. The files live off the
+# hub, at the address the MLSUM authors published; the repository's loading script is
+# not used. Licence: the corpus is distributed for research, the articles stay under
+# the publishers' copyright, so these rows train the model and are never redistributed.
+MLSUM_URL = "https://gitlab.lip6.fr/scialom/mlsum_data/-/raw/master/MLSUM/{code}_{split}.jsonl?inline=false"
+MLSUM_CODE = {"de": "de", "es": "es", "fr": "fr", "ru": "ru", "tr": "tu"}
+
+
+def _mlsum_year(date: str) -> int | None:
+    """MLSUM dates are dd/mm/yyyy, sometimes with a time after them."""
+    part = date.split()[0] if date else ""
+    bits = part.split("/")
+    return int(bits[2]) if len(bits) == 3 and bits[2].isdigit() else None
+
+
+def mlsum(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """News prose, dated per row. Every row in this corpus predates 2022 by
+    construction, and the year is checked anyway."""
+    import urllib.request
+
+    code = MLSUM_CODE[lang]
+    n = 0
+    for split in ("val", "test", "train"):
+        url = MLSUM_URL.format(code=code, split=split)
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=120) as r:
+            for line in r:
+                if n >= limit:
+                    return
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                year = _mlsum_year(str(d.get("date", "")))
+                if year is None or year >= 2022:
+                    continue
+                text = _clean(d.get("text", ""))
+                if not _ok(text, 60, 600) or not looks_like(lang, text):
+                    continue
+                yield {
+                    "id": f"mlsum-{lang}-{_sid(d.get('url', ''), text[:80])}",
+                    "group": f"mlsum-{lang}-{_sid(d.get('url', ''))}",
+                    "lang": lang,
+                    "label": "human",
+                    "domain": "news",
+                    "source": f"mlsum/{lang} {year}",
+                    "model": "",
+                    "text": text,
+                }
+                n += 1
+
+
+# Public-domain literature in six languages, as passages rather than whole books.
+# Fiction was the weakest domain in the round 0 evaluation and the existing Gutenberg
+# loader covers only English and German by hand-picked id.
+GUTENBERG_MULTI_LANGS = ("es", "pt", "fr", "de", "it", "nl")
+
+
+def _passages(text: str, lang: str, words: int = 90) -> list[str]:
+    """Cut a running text into passages of about `words` words on sentence ends.
+
+    The books in this corpus are hard-wrapped with no blank lines, so there are no
+    paragraphs to find: the text is one stream and has to be cut deliberately.
+    """
+    body = _clean(text)
+    parts = re.split(r"(?<=[.!?\u3002\uff01\uff1f])\s+", body)
+    out, buf, n = [], [], 0
+    for sentence in parts:
+        buf.append(sentence)
+        n += len(sentence) if lang in NO_SPACES else len(sentence.split())
+        if n >= (words * 4 if lang in NO_SPACES else words):
+            out.append(" ".join(buf))
+            buf, n = [], 0
+    return out
+
+
+def gutenberg_multi(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Passages from Project Gutenberg books in `lang`. The prose predates 1930; the
+    per-row `issued` date is the digitisation date and is kept in the source string."""
+    from datasets import load_dataset
+
+    ds = load_dataset("sedthh/gutenberg_multilang", split="train", streaming=True)
+    rng = random.Random(seed)
+    n = 0
+    for row in ds:
+        meta = row.get("METADATA")
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta)
+            except ValueError:
+                continue
+        if not isinstance(meta, dict) or meta.get("language") != lang:
+            continue
+        body = row.get("TEXT") or ""
+        # The first pages are a licence header and a table of contents.
+        passages = [p for p in _passages(body[3000:], lang) if _ok(p, 60, 400) and looks_like(lang, p)]
+        if not passages:
+            continue
+        book = str(meta.get("text_id", ""))
+        for p in rng.sample(passages, min(3, len(passages))):
+            yield {
+                "id": f"gutenberg-{lang}-{book}-{_sid(p[:80])}",
+                "group": f"gutenberg-{lang}-{book}",
+                "lang": lang,
+                "label": "human",
+                "domain": "literary",
+                "source": f"gutenberg_multilang/{lang} {str(meta.get('issued', ''))[:10]}",
+                "model": "",
+                "text": p,
+            }
+            n += 1
+            if n >= limit:
+                return
+
+
 GUTENBERG = {
     # Public domain by age. Ids checked on 2026-09-22.
     "en": [849, 8092, 205, 64317, 22381, 1342, 1661, 308, 2701, 74, 76, 84, 98, 158, 345, 768, 1080, 1260, 1400, 2542,
@@ -858,6 +973,33 @@ SOURCES: dict[str, Source] = {
             (lambda lang: lambda l, s: wikipedia_dump(l, s, lang))(lang),
         )
         for lang in ("es", "pt", "fr", "de", "it", "nl", "pl", "ru", "tr", "id", "zh", "ja", "ko", "ar")
+    },
+    **{
+        f"mlsum_{lang}": Source(
+            f"mlsum_{lang}",
+            "research use; articles stay under the publishers' copyright",
+            "per-row publication date, all before 2022 and checked per row",
+            (lambda lang: lambda l, s: mlsum(l, s, lang))(lang),
+        )
+        for lang in MLSUM_CODE
+    },
+    **{
+        f"mc4_{lang}": Source(
+            f"mc4_{lang}",
+            "ODC-BY",
+            "per-row crawl timestamp, 2017 to 2020, checked per row",
+            (lambda lang: lambda l, s: mc4(l, s, lang))(lang),
+        )
+        for lang in ("es", "pt", "fr", "de", "it", "nl", "pl", "ru", "tr", "id", "zh", "ja", "ko", "ar")
+    },
+    **{
+        f"gutenberg_{lang}_multi": Source(
+            f"gutenberg_{lang}_multi",
+            "public domain (MIT packaging)",
+            "prose published before 1930; the per-row date is the digitisation date",
+            (lambda lang: lambda l, s: gutenberg_multi(l, s, lang))(lang),
+        )
+        for lang in GUTENBERG_MULTI_LANGS
     },
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }
