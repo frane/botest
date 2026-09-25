@@ -1,0 +1,105 @@
+name: release
+
+# Builds the binaries for a tag. It does not publish anything anywhere else: the
+# artefacts are attached to the GitHub release for the tag and nothing is pushed to
+# a registry. The model is downloaded by `botest model fetch` at first run, not
+# bundled, so these archives stay small.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # The shipped scorer is the Candle path. The ONNX feature is a placeholder that
+  # pulls a C++ runtime, so release builds leave it out: smaller binary, no C
+  # toolchain, and what ships is what the parity tests cover.
+  FEATURES: --no-default-features --features candle
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: macos-13
+            target: x86_64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --target ${{ matrix.target }} -p botest ${{ env.FEATURES }}
+        shell: bash
+
+      # One archive per target, with the licence and the readme beside the binary,
+      # and a checksum next to it so a download can be verified without trusting us.
+      - name: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="botest-${{ github.ref_name }}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp "target/${{ matrix.target }}/release/botest.exe" "dist/$name/"
+          else
+            cp "target/${{ matrix.target }}/release/botest" "dist/$name/"
+          fi
+          cp LICENSE README.md CHANGELOG.md "dist/$name/"
+          cd dist
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            7z a "$name.zip" "$name" > /dev/null
+            certutil -hashfile "$name.zip" SHA256 | sed -n 2p | tr -d ' \r' > "$name.zip.sha256"
+          else
+            tar czf "$name.tar.gz" "$name"
+            shasum -a 256 "$name.tar.gz" | cut -d' ' -f1 > "$name.tar.gz.sha256"
+          fi
+
+      # A binary that cannot judge a text is not a release. This runs the same
+      # refusal and scoring paths the tests cover, without downloading the model.
+      - name: the binary runs
+        shell: bash
+        if: matrix.target != 'aarch64-unknown-linux-gnu' || matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          set -euo pipefail
+          bin="target/${{ matrix.target }}/release/botest"
+          [ "${{ matrix.os }}" = "windows-latest" ] && bin="$bin.exe"
+          "$bin" --version
+          "$bin" signals --json > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
+          body: |
+            Binaries for ${{ github.ref_name }}. Each archive carries the licence,
+            the readme and a SHA-256 file. The model is not bundled: run
+            `botest model fetch` once after installing.
