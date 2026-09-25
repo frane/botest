@@ -20,8 +20,10 @@ predate 2022 and not every public set guarantees that.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
@@ -256,6 +258,92 @@ def wikipedia_2021(limit: int, seed: int, lang: str) -> Iterator[dict]:
         n += 1
         if n >= limit:
             return
+
+
+# The 2021 Wikipedia dumps on archive.org: the snapshot date is in the item id and in
+# the file name, which is what makes them usable as pre-2022 human text at all. The
+# file is streamed and decompressed on the fly and the connection closes as soon as
+# `limit` paragraphs are in hand, so a 3.7 GB dump costs a few megabytes of traffic and
+# nothing on disk.
+WIKI_SNAPSHOT = "20211220"
+WIKI_URL = "https://archive.org/download/{lang}wiki-{snap}/{lang}wiki-{snap}-pages-articles.xml.bz2"
+# Languages written without spaces between words, where a paragraph is measured in
+# characters instead.
+NO_SPACES = ("zh", "ja", "ko", "th")
+
+_WIKI_TEXT = re.compile(r"<text\b[^>]*>(.*?)</text>", re.S)
+_WIKI_TITLE = re.compile(r"<title>(.*?)</title>", re.S)
+_WIKI_REDIRECT = re.compile(r"<redirect\b")
+_QUOTES = re.compile(r"'{2,5}")
+
+
+def _strip_wikitext(s: str) -> str:
+    """Wikitext to plain prose. Crude on purpose: anything it cannot clean is dropped
+    by the paragraph filter rather than half-cleaned into the training set."""
+    s = html.unescape(html.unescape(s))  # dumps escape twice: &amp;amp; for a literal &
+    s = re.sub(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", s, flags=re.S)
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
+    s = re.sub(r"<[^>]+>", "", s)
+    for _ in range(6):  # templates nest
+        t = re.sub(r"\{\{[^{}]*\}\}", "", s)
+        if t == s:
+            break
+        s = t
+    s = re.sub(r"\{\|.*?\|\}", "", s, flags=re.S)  # tables
+    s = re.sub(r"\[\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]\]", r"\1", s)
+    s = re.sub(r"\[\[[^\]]*\]\]", "", s)
+    s = re.sub(r"\[https?://\S+\s+([^\]]*)\]", r"\1", s)
+    s = re.sub(r"https?://\S+", "", s)
+    return _QUOTES.sub("", s)
+
+
+def _wiki_paragraph_ok(p: str, lang: str) -> bool:
+    if p.startswith(("*", "#", "|", "!", "=", ";", ":")):
+        return False
+    return 120 <= len(p) <= 1200 if lang in NO_SPACES else _ok(p, 40, 250)
+
+
+def wikipedia_dump(limit: int, seed: int, lang: str, snapshot: str = WIKI_SNAPSHOT) -> Iterator[dict]:
+    """Lead paragraphs of articles from a dated Wikipedia dump. Encyclopaedic register."""
+    import bz2
+    import urllib.request
+
+    url = WIKI_URL.format(lang=lang, snap=snapshot)
+    req = urllib.request.Request(url, headers=UA)
+    dec = bz2.BZ2Decompressor()
+    buf, n = "", 0
+    with urllib.request.urlopen(req, timeout=120) as r:
+        while n < limit:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                return
+            buf += dec.decompress(chunk).decode("utf-8", "replace")
+            while n < limit:
+                i = buf.find("</page>")
+                if i < 0:
+                    break
+                page, buf = buf[: i + 7], buf[i + 7 :]
+                if _WIKI_REDIRECT.search(page):
+                    continue
+                body, title = _WIKI_TEXT.search(page), _WIKI_TITLE.search(page)
+                if not body or not title or ":" in title.group(1):
+                    continue  # a namespace page, not an article
+                paras = [" ".join(x.split()) for x in _strip_wikitext(body.group(1)).split("\n")]
+                paras = [p for p in paras if _wiki_paragraph_ok(p, lang)]
+                if not paras:
+                    continue
+                t = title.group(1)
+                yield {
+                    "id": f"wiki-{lang}-{snapshot}-{_sid(t)}",
+                    "group": f"wiki-{lang}-{_sid(t)}",
+                    "lang": lang,
+                    "label": "human",
+                    "domain": "expository",
+                    "source": f"wikipedia/{lang}wiki-{snapshot} lead",
+                    "model": "",
+                    "text": paras[0],
+                }
+                n += 1
 
 
 GUTENBERG = {
@@ -604,6 +692,17 @@ SOURCES: dict[str, Source] = {
         essay_mill,
     ),
     "raid_test": Source("raid_test", "MIT", "RAID test split, same generator families as its train split", raid_test),
+    # One Wikipedia source per target language, from the dated 2021 dumps. See
+    # training/LANGUAGES.md for what else each language has and what it lacks.
+    **{
+        f"wiki_{lang}_2021": Source(
+            f"wiki_{lang}_2021",
+            "CC-BY-SA-3.0",
+            f"{WIKI_SNAPSHOT} dump: the snapshot date is in the item id and the file name",
+            (lambda lang: lambda l, s: wikipedia_dump(l, s, lang))(lang),
+        )
+        for lang in ("es", "pt", "fr", "de", "it", "nl", "pl", "ru", "tr", "id", "zh", "ja", "ko", "ar")
+    },
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }
 
