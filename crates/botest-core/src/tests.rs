@@ -106,7 +106,7 @@ fn scoring_folds_fragments_into_their_neighbour() {
     let f = a.analyze("For v1: we ship English only. Posted.", &Lang::new("en"), Format::Plain);
     // The rule layer keeps all three sentences; the scorer works on one.
     assert_eq!(f.sentences.len(), 2);
-    let s = scoring_sentences(&f);
+    let s = scoring_sentences_with(&f, MIN_SENTENCE_WORDS);
     assert_eq!(s.len(), 1);
     assert_eq!(s[0].words, f.sentences.iter().map(|x| x.words).sum::<usize>());
 
@@ -116,7 +116,7 @@ fn scoring_folds_fragments_into_their_neighbour() {
         &Lang::new("en"),
         Format::Plain,
     );
-    let s = scoring_sentences(&f);
+    let s = scoring_sentences_with(&f, MIN_SENTENCE_WORDS);
     assert_eq!(s.len(), 2);
     assert_eq!(s[0].words, 1);
 }

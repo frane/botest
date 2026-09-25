@@ -113,10 +113,6 @@ fn scoring_sentences_with(f: &FeatureReport, min_words: usize) -> Vec<botest_fea
 }
 
 /// Language name for a message, so a refusal reads as a sentence rather than a code.
-fn scoring_sentences(f: &FeatureReport) -> Vec<botest_features::Sentence> {
-    scoring_sentences_with(f, MIN_SENTENCE_WORDS)
-}
-
 fn lang_name(code: &str) -> &str {
     match code {
         "en" => "English",
