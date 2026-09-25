@@ -61,3 +61,24 @@ Spec gates for slice 2. Sentence labels here come from document labels, so the A
 
 False positives are the human rows of the domain table above, one per domain, never averaged.
 
+## Localisation
+
+Spliced documents only: provenance changes inside one text (fixtures/splice). Sentence AUROC here is the gate for `clear`; document AUROC says nothing about it.
+
+| lang | localisation AUROC (> 0.85) | sentences (generated / human) |
+|---|---|---|
+| en | 0.997 pass | 312 / 202 |
+
+| lang | direction | documents | inserted run stands out (> 80%) |
+|---|---|---|---|
+| en | ai_in_human | 27 | 100% pass |
+| en | human_in_ai | 39 | 100% pass |
+
+## Timing
+
+Wall time per document on this machine, 6259 documents, release build recommended.
+
+| stage | median ms | p95 ms |
+|---|---|---|
+| feature layer | 0.14 | 0.39 |
+| full score (features + model + fusion) | 321.3 | 960.8 |

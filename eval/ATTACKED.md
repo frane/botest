@@ -65,6 +65,10 @@ The essay-mill rows are the ones whose dates cannot be verified, which is why th
 overall 5% operating point sits where it does: on the two domains with verified dates
 the flagged share is 0.0% and 4.8%.
 
+The same model scored with no quantisation at all - every linear layer in f32 - gives
+0.961 clean and 0.965 attacked, against 0.962 and 0.966 through the shipped Q8_0 path,
+and the same document AUROC of 0.988. The rounding is not what costs the recall.
+
 Round 6 bought attack invariance with about 1.3 points of clean recall and missed its
 pre-registered clean bar of 0.965 by 0.3 points, which is inside the measurement noise
 on 1758 documents and is still a miss. Round 5 remains the shipped model; the bar was
