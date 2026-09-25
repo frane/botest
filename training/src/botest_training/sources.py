@@ -369,6 +369,64 @@ def wikipedia_dump(limit: int, seed: int, lang: str, snapshot: str = WIKI_SNAPSH
 # labelled `web`, never `forum`, because it is not forum writing and must not be
 # reported as if it were. For the twelve languages with no dated forum dump it is the
 # only informal register available at all; see training/LANGUAGES.md.
+# mC4's language labels are noisy: the Dutch shard serves English pages. A row that is
+# not in the language it claims poisons that language's training set, so every row is
+# checked twice - by script, and by the commonest function words of the language. The
+# lists are small on purpose; they only have to separate the languages we collect.
+STOPWORDS = {
+    "en": ("the", "and", "of", "to", "in", "that", "is", "for", "with", "was"),
+    "de": ("der", "die", "und", "den", "von", "mit", "das", "ist", "für", "nicht"),
+    "es": ("de", "que", "la", "el", "en", "los", "por", "con", "para", "una"),
+    "pt": ("de", "que", "não", "para", "com", "uma", "dos", "como", "mais", "por"),
+    "fr": ("de", "les", "des", "est", "une", "pour", "dans", "que", "qui", "pas"),
+    "it": ("di", "che", "il", "la", "per", "con", "non", "una", "sono", "del"),
+    "nl": ("de", "het", "een", "van", "en", "is", "op", "dat", "niet", "met"),
+    "pl": ("nie", "się", "jest", "jak", "przez", "dla", "tego", "która", "oraz", "który"),
+    "tr": ("bir", "ve", "için", "ile", "bu", "olarak", "daha", "olan", "çok", "gibi"),
+    "id": ("yang", "dan", "untuk", "dengan", "dari", "pada", "tidak", "ini", "akan", "adalah"),
+    "ru": ("и", "в", "не", "на", "что", "с", "по", "как", "для", "это"),
+    "ar": ("في", "من", "على", "أن", "التي", "هذا", "مع", "عن", "إلى", "كان"),
+}
+# Scripts that settle the question on their own.
+SCRIPT_RANGES = {
+    "ru": ((0x0400, 0x04FF),),
+    "ar": ((0x0600, 0x06FF),),
+    "zh": ((0x4E00, 0x9FFF),),
+    "ja": ((0x3040, 0x30FF), (0x4E00, 0x9FFF)),
+    "ko": ((0xAC00, 0xD7AF), (0x1100, 0x11FF)),
+    "hi": ((0x0900, 0x097F),),
+}
+
+
+def _script_share(text: str, ranges) -> float:
+    letters = [c for c in text if c.isalpha()]
+    if not letters:
+        return 0.0
+    hit = sum(1 for c in letters if any(lo <= ord(c) <= hi for lo, hi in ranges))
+    return hit / len(letters)
+
+
+def looks_like(lang: str, text: str) -> bool:
+    """Whether `text` is plausibly written in `lang`. Cheap, and wrong on short text,
+    so it is only applied to the paragraph-length rows the loaders keep."""
+    sample = text[:2000]
+    if lang in SCRIPT_RANGES and _script_share(sample, SCRIPT_RANGES[lang]) < 0.3:
+        return False
+    if lang == "ja" and _script_share(sample, ((0x3040, 0x30FF),)) < 0.05:
+        return False  # kana separate Japanese from Chinese
+    if lang == "zh" and _script_share(sample, ((0x3040, 0x30FF),)) > 0.05:
+        return False
+    words = [w.strip(".,;:!?\"'()[]").lower() for w in sample.split()]
+    if not words or lang not in STOPWORDS:
+        return True
+    own = sum(1 for w in words if w in STOPWORDS[lang]) / len(words)
+    rivals = max(
+        (sum(1 for w in words if w in sw) / len(words) for other, sw in STOPWORDS.items() if other != lang),
+        default=0.0,
+    )
+    return own >= 0.02 and own >= rivals
+
+
 MC4_CUTOFF = "2022-01-01"
 _MC4_SPAM = re.compile(
     r"cookie|privacy policy|all rights reserved|©|terms of service|sign up|log in|subscribe|"
@@ -426,7 +484,7 @@ def mc4(limit: int, seed: int, lang: str) -> Iterator[dict]:
         ts = str(r.get("timestamp", ""))
         if not ts or ts >= MC4_CUTOFF:
             continue
-        if not _mc4_ok(r["text"], lang):
+        if not _mc4_ok(r["text"], lang) or not looks_like(lang, r["text"]):
             continue
         body = " ".join(_mc4_paragraphs(r["text"], lang))
         yield {
