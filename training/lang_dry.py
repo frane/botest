@@ -31,9 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from botest_training import sources as S  # noqa: E402
 from botest_training.gen import prompts_for  # noqa: E402
 
-# The plan from the channel: mirrors and polished pairs per language.
-PLAN_MIRROR = 4000
-PLAN_POLISH = 2500
+# Mirrors and polished pairs per language. 4000 and 2500 would come to about 93 USD
+# over fourteen languages, which leaves nothing for a second training run inside the
+# remaining ceiling; 3000 and 1800 come to about 67.
+PLAN_MIRROR = 3000
+PLAN_POLISH = 1800
 
 # Which sources each language draws its human side from, in order of preference.
 LANG_SOURCES: dict[str, list[str]] = {
@@ -71,15 +73,22 @@ def sample_rows(lang: str, per_source: int) -> list[dict]:
     return rows
 
 
+# Characters per token. English-like text runs about four; Chinese, Japanese and
+# Korean run about one and a half, so counting them at four understates their cost by
+# the better part of three times.
+CHARS_PER_TOKEN = {"zh": 1.5, "ja": 1.5, "ko": 1.5}
+
+
 def token_cost(rows: list[dict], lang: str, out_ratio: float) -> tuple[float, float, float, float]:
     """Mean input and output tokens for one mirror job and one polish job."""
     t = prompts_for(lang)["train"]
+    cpt = CHARS_PER_TOKEN.get(lang, 4.0)
     mirror_in, polish_in, body = [], [], []
     for r in rows:
         words = len(r["text"].split()) or len(r["text"]) // 3
-        mirror_in.append(len(t["mirror"].format(words=words, text=r["text"])) / 4)
-        polish_in.append(len(t["polish"]["medium"].format(text=r["text"])) / 4)
-        body.append(len(r["text"]) / 4)
+        mirror_in.append(len(t["mirror"].format(words=words, text=r["text"])) / cpt)
+        polish_in.append(len(t["polish"]["medium"].format(text=r["text"])) / cpt)
+        body.append(len(r["text"]) / cpt)
     mean = statistics.fmean
     return mean(mirror_in), mean(body) * out_ratio, mean(polish_in), mean(body) * out_ratio
 
@@ -106,6 +115,8 @@ def main() -> None:
     ap.add_argument("--price-in", type=float, default=None, help="USD per million input tokens")
     ap.add_argument("--price-out", type=float, default=None, help="USD per million output tokens")
     ap.add_argument("--models", default="configs/hf_models.txt")
+    ap.add_argument("--mirrors", type=int, default=PLAN_MIRROR)
+    ap.add_argument("--polish", type=int, default=PLAN_POLISH)
     args = ap.parse_args()
 
     if args.price_in is None or args.price_out is None:
@@ -124,12 +135,12 @@ def main() -> None:
             print(f"| {lang} | 0 | - | - | - | no source reachable |")
             continue
         mi, mo, pi, po = token_cost(rows, lang, args.out_ratio)
-        mirror = PLAN_MIRROR * (mi * args.price_in + mo * args.price_out) / 1e6
-        polish = PLAN_POLISH * (pi * args.price_in + po * args.price_out) / 1e6
+        mirror = args.mirrors * (mi * args.price_in + mo * args.price_out) / 1e6
+        polish = args.polish * (pi * args.price_in + po * args.price_out) / 1e6
         words = statistics.fmean(len(r["text"].split()) for r in rows)
         total += mirror + polish
         print(f"| {lang} | {len(rows)} | {words:.0f} | {mirror:.2f} | {polish:.2f} | {mirror + polish:.2f} |")
-    print(f"\nPlan: {PLAN_MIRROR} mirrors and {PLAN_POLISH} polished pairs per language.")
+    print(f"\nPlan: {args.mirrors} mirrors and {args.polish} polished pairs per language.")
     print(f"Prices assumed: ${args.price_in}/M input, ${args.price_out}/M output, "
           f"output ratio {args.out_ratio}. Total for the languages listed: ${total:.2f}.")
 
