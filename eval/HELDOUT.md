@@ -10,12 +10,12 @@ The numbers that count. Nothing in this set was available to training:
 - human text: arXiv abstracts and Stack Exchange posts, both verified pre-2022 per
   row, plus essay-mill prose whose dates cannot be verified (see training/DATING.md)
 
-Model: round 5, mmBERT-small with a four-level token head, Q8_0 through the shipped
-Rust path. Round 6 was measured on the same sets and is not shipped: it removed the
+Model: round 7, mmBERT-small with a four-level token head, f32 through the shipped Rust
+path. Round 6 was measured on the same sets and is not shipped: it removed the
 penalty that surface attacks used to cost (eval/ATTACKED.md) and missed its
 pre-registered clean bar by 0.3 points doing it. Reproduce either with:
 
-    eval/round.sh r5        # or r6: clean and attacked sets, tables and operating point
+    eval/round.sh r7        # clean and attacked sets, tables and operating point
 
 ## What it says, against the repository fixtures
 
@@ -23,17 +23,21 @@ Round 5 added forum and conversational human text (T1) and label smoothing with
 per-language calibration on a wider domain mix (T2). The bars below were registered
 in the channel before that data was generated.
 
-| measure | round 4 | round 5 | bar |
-|---|---|---|---|
-| sentence AUROC, en | 0.940 | 0.993 | none, reported |
-| document AUROC, en | 0.939 | 0.986 | >= 0.93 pass |
-| human flagged, forum posts | 28% | 0% | <= 5% pass |
-| human flagged, technical prose | 3% | 3% | none, reported |
-| human flagged, essay-mill prose (provenance unverified) | 12% | 9% | not a false-positive rate |
-| generated caught, forum | 77% | 92% | none, reported |
-| generated caught, technical | 93% | 95% | none, reported |
-| generated caught, essay-mill | 97% | 98% | none, reported |
-| sentence ECE | 0.116 FAIL | 0.020 | < 0.1 pass |
+| measure | round 4 | round 5 | round 7 | bar |
+|---|---|---|---|---|
+| sentence AUROC, en | 0.940 | 0.993 | 0.992 | none, reported |
+| document AUROC, en | 0.939 | 0.986 | 0.988 | >= 0.93 pass |
+| human flagged, forum posts | 28% | 0% | 0% | <= 5% pass |
+| human flagged, technical prose | 3% | 3% | 2% | none, reported |
+| human flagged, essay-mill prose (provenance unverified) | 12% | 9% | 7% | not a false-positive rate |
+| generated caught, forum | 77% | 92% | 87% | none, reported |
+| generated caught, technical | 93% | 95% | 93% | none, reported |
+| generated caught, essay-mill | 97% | 98% | 97% | none, reported |
+| sentence ECE | 0.116 FAIL | 0.020 | 0.014 | < 0.1 pass |
+
+Round 7 trades a little recall in the forum domain for robustness: the same documents
+after typos, homoglyphs, invisible characters and synonym swaps score the same as the
+clean ones, where round 5 lost 5.2 points of recall to them (eval/ATTACKED.md).
 
 The 28% forum false-positive rate was a gap in the training data, not a property of
 the method: no forum writing had ever been in training. Adding verified pre-2022

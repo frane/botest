@@ -73,3 +73,31 @@ Round 6 bought attack invariance with about 1.3 points of clean recall and misse
 pre-registered clean bar of 0.965 by 0.3 points, which is inside the measurement noise
 on 1758 documents and is still a miss. Round 5 remains the shipped model; the bar was
 registered before the number existed and is not moved after it.
+
+## Round 7, the shipped model
+
+Round 6 with attack augmentation at 0.20 instead of 0.35, one change and nothing else,
+and in f32 because Q8_0 does not fit this model (DEPENDENCIES.md). Its operating point
+is score 0.353.
+
+| set | documents (generated / human) | TPR | FPR |
+|---|---|---|---|
+| clean | 1758 / 4500 | 0.971 | 0.050 |
+| attacked | 1758 / 4500 | 0.970 | 0.052 |
+
+The attack penalty is 0.1 points, against 5.2 for round 5. Per domain at that operating
+point, clean to attacked: essay-mill 97% to 97%, forum 87% to 89%, technical 93% to
+94%; human flagged 7% to 7%, 0% to 0%, 2% to 2%. Document AUROC 0.988 on both sets,
+sentence ECE 0.014, splice localisation 0.995 with the inserted run standing out in
+100% of documents in both directions.
+
+One generated document in each set (0.1%) comes back with no verdict rather than a
+wrong one: it falls under the thirty-word floor. Refusals are not counted as catches or
+as misses, and there are few enough of them here that it makes no difference to the
+third decimal.
+
+| round | TPR clean | TPR attacked | penalty |
+|---|---|---|---|
+| 5 | 0.975 | 0.923 | -5.2pp |
+| 6 | 0.962 | 0.966 | +0.4pp |
+| 7 | 0.971 | 0.970 | -0.1pp |

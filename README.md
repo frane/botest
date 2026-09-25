@@ -47,7 +47,7 @@ a person's work.
 
 ```json
 {
-  "model": { "name": "botest-v1-r5", "revision": "abc32620dd4f", "quant": "q8_0" },
+  "model": { "name": "botest-v1-r7", "revision": "abc32620dd4f", "quant": "f32" },
   "lang": "en",
   "doc": { "score": 0.62, "level": "moderate", "confidence": 0.81,
            "low_confidence": false, "words": 212, "assessable": true },
@@ -57,7 +57,7 @@ a person's work.
       "hits": [{ "start": 131, "end": 137, "text": "delves", "signal": "excess_vocab:delve", "reason": "..." }] }
   ],
   "summary": { "top_signals": ["triplet", "excess_vocab"], "worst_spans": [0, 4] },
-  "calibration": { "version": "v1-r5", "calibrated": true }
+  "calibration": { "version": "v1-r7", "calibrated": true }
 }
 ```
 
@@ -72,7 +72,7 @@ Every number here comes from a script in this repository, run on sets that were 
 before the model was trained and never entered training. Reproduce them with:
 
 ```sh
-eval/round.sh r5          # held-out and attacked held-out, tables plus the operating point
+eval/round.sh r7          # held-out and attacked held-out, tables plus the operating point
 eval/run.sh               # the repository fixtures, a smoke test and nothing more
 ```
 
@@ -81,16 +81,20 @@ prompts whose wording never appears in training, and human text from three domai
 each verified pre-2022 per row except the essay-mill prose, whose dates cannot be
 verified ([training/DATING.md](training/DATING.md)).
 
-| measure, round 5, English | value |
-|---|---|
-| document AUROC, held-out | 0.986 |
-| sentence AUROC, held-out (labels inherited from documents) | 0.993 |
-| human text flagged, forum posts | 0% |
-| human text flagged, technical prose | 3% |
-| human text flagged, essay-mill prose (dates unverified) | 9% |
-| generated text caught, by domain | 92-98% |
-| sentence ECE | 0.020 |
-| spliced documents: the inserted run stands out, both directions | 100% |
+| measure, round 7, English | clean | with surface attacks |
+|---|---|---|
+| document AUROC, held-out | 0.988 | 0.988 |
+| true positives at 5% false positives | 0.971 | 0.970 |
+| human text flagged, forum posts | 0% | 0% |
+| human text flagged, technical prose | 2% | 2% |
+| human text flagged, essay-mill prose (dates unverified) | 7% | 7% |
+| generated text caught, by domain | 87-97% | 89-97% |
+| sentence ECE | 0.014 | 0.014 |
+| spliced documents: the inserted run stands out, both directions | 100% | - |
+
+The second column is the same documents after typos, whitespace changes, synonym swaps,
+homoglyph substitution and invisible characters. The attacks used to cost 5.2 points of
+recall; after training on perturbed text they cost 0.1.
 
 [eval/HELDOUT.md](eval/HELDOUT.md) carries the full tables, including what each number
 does not say. [eval/ATTACKED.md](eval/ATTACKED.md) measures the same model against
