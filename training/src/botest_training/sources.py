@@ -617,6 +617,169 @@ def gutenberg_multi(limit: int, seed: int, lang: str) -> Iterator[dict]:
                 return
 
 
+# EU legal acts, one file per language, with the year inside the CELEX id: sector
+# digit, then four digits of year. Legal prose is formulaic, so it is a narrow slice
+# of a language rather than general human writing, and the per-language table reports
+# it as its own domain.
+EURLEX_MULTI_LANGS = ("es", "pt", "fr", "de", "it", "nl", "pl")
+EURLEX_MULTI_FILE = "text_data/{LANG}/3_clean.parquet"  # sector 3: secondary legislation
+_CELEX_YEAR = re.compile(r"^\d(\d{4})")
+
+
+def eurlex_multi(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Paragraphs of EU acts in `lang`, dated by the year in the CELEX id."""
+    import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(
+        "ddrg/super_eurlex", EURLEX_MULTI_FILE.format(LANG=lang.upper()), repo_type="dataset"
+    )
+    rng = random.Random(seed)
+    n = 0
+    for batch in pq.ParquetFile(path).iter_batches(batch_size=256):
+        for row in batch.to_pylist():
+            celex = str(row.get("celex_id", ""))
+            m = _CELEX_YEAR.match(celex)
+            if not m or int(m.group(1)) >= 2022:
+                continue
+            paras = [_clean(p) for p in (row.get("text_cleaned") or "").split("\n\n")]
+            paras = [p for p in paras if _ok(p, 60, 400) and looks_like(lang, p)]
+            if not paras:
+                continue
+            for p in rng.sample(paras, min(2, len(paras))):
+                yield {
+                    "id": f"eurlex-{lang}-{celex}-{_sid(p[:80])}",
+                    "group": f"eurlex-{lang}-{celex}",
+                    "lang": lang,
+                    "label": "human",
+                    "domain": "legal",
+                    "source": f"super_eurlex/{lang} {m.group(1)}",
+                    "model": "",
+                    "text": p,
+                }
+                n += 1
+                if n >= limit:
+                    return
+
+
+def id_newspapers(limit: int, seed: int) -> Iterator[dict]:
+    """Indonesian news with a per-row date, 2016 to 2018. The cleanest dated source
+    Indonesian has outside Wikipedia."""
+    from datasets import load_dataset
+
+    ds = load_dataset("community-datasets/id_newspapers_2018", split="train", streaming=True)
+    ds = ds.shuffle(seed=seed, buffer_size=2_000)
+    n = 0
+    for r in ds:
+        date = str(r.get("date", ""))
+        if not date or date[:4] >= "2022":
+            continue
+        text = _clean(r.get("content") or r.get("text") or "")
+        if not _ok(text, 60, 600) or not looks_like("id", text):
+            continue
+        yield {
+            "id": f"idnews-{_sid(str(r.get('url', '')), text[:80])}",
+            "group": f"idnews-{_sid(str(r.get('url', '')))}",
+            "lang": "id",
+            "label": "human",
+            "domain": "news",
+            "source": f"id_newspapers_2018 {date[:7]}",
+            "model": "",
+            "text": text,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
+# Localized Stack Exchange dumps: the only dated forum writing available in any
+# language other than English, and only these four have one. Every post carries a
+# CreationDate, so the pre-2022 filter is per row rather than per snapshot. The archive
+# is downloaded once, Posts.xml is streamed straight out of it into the parser, and the
+# archive is removed afterwards; the uncompressed XML is never written to disk.
+SE_SITES = {
+    "es": "es.stackoverflow.com",
+    "pt": "pt.stackoverflow.com",
+    "ru": "ru.stackoverflow.com",
+    "ja": "ja.stackoverflow.com",
+}
+SE_URL = "https://archive.org/download/stackexchange/{site}.7z"
+SE_CACHE = Path.home() / ".cache" / "botest" / "dumps"
+_SE_CODE = re.compile(r"<(pre|code)\b.*?</\1>", re.S | re.I)
+_SE_TAG = re.compile(r"<[^>]+>")
+
+
+def _se_body(html_body: str) -> str:
+    """Post HTML to prose: code blocks out, tags out, entities resolved."""
+    return _clean(html.unescape(_SE_TAG.sub(" ", _SE_CODE.sub(" ", html_body))))
+
+
+def _se_archive(site: str) -> Path:
+    import urllib.request
+
+    SE_CACHE.mkdir(parents=True, exist_ok=True)
+    path = SE_CACHE / f"{site}.7z"
+    if path.exists() and path.stat().st_size > 1_000_000:
+        return path
+    req = urllib.request.Request(SE_URL.format(site=site), headers=UA)
+    tmp = path.with_suffix(".part")
+    with urllib.request.urlopen(req, timeout=300) as r, open(tmp, "wb") as out:
+        while True:
+            chunk = r.read(1 << 22)
+            if not chunk:
+                break
+            out.write(chunk)
+    tmp.rename(path)
+    return path
+
+
+def stackexchange_local(limit: int, seed: int, lang: str, keep_archive: bool = False) -> Iterator[dict]:
+    """Questions and answers from the localized Stack Overflow of `lang`, created
+    before 2022. Forum register, which most languages have no dated source for."""
+    import subprocess
+    import xml.etree.ElementTree as ET
+
+    site = SE_SITES[lang]
+    archive = _se_archive(site)
+    proc = subprocess.Popen(
+        ["7z", "e", "-so", str(archive), "Posts.xml"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    )
+    n = 0
+    try:
+        for _, el in ET.iterparse(proc.stdout, events=("end",)):
+            if el.tag != "row":
+                continue
+            created = el.get("CreationDate", "")
+            body = _se_body(el.get("Body", ""))
+            post_id = el.get("Id", "")
+            parent = el.get("ParentId") or post_id
+            el.clear()
+            if not created or created >= "2022-01-01":
+                continue
+            if not _ok(body, 50, 400) if lang not in NO_SPACES else not (150 <= len(body) <= 1200):
+                continue
+            if not looks_like(lang, body):
+                continue
+            yield {
+                "id": f"se-{lang}-{post_id}",
+                "group": f"se-{lang}-{parent}",  # a question and its answers stay together
+                "lang": lang,
+                "label": "human",
+                "domain": "forum",
+                "source": f"{site} {created[:4]}",
+                "model": "",
+                "text": body,
+            }
+            n += 1
+            if n >= limit:
+                return
+    finally:
+        proc.stdout.close()
+        proc.terminate()
+        if not keep_archive:
+            archive.unlink(missing_ok=True)
+
+
 GUTENBERG = {
     # Public domain by age. Ids checked on 2026-09-22.
     "en": [849, 8092, 205, 64317, 22381, 1342, 1661, 308, 2701, 74, 76, 84, 98, 158, 345, 768, 1080, 1260, 1400, 2542,
@@ -1000,6 +1163,27 @@ SOURCES: dict[str, Source] = {
             (lambda lang: lambda l, s: gutenberg_multi(l, s, lang))(lang),
         )
         for lang in GUTENBERG_MULTI_LANGS
+    },
+    **{
+        f"eurlex_{lang}_multi": Source(
+            f"eurlex_{lang}_multi",
+            "MIT packaging; EU acts",
+            "year inside the CELEX id, checked per row",
+            (lambda lang: lambda l, s: eurlex_multi(l, s, lang))(lang),
+        )
+        for lang in EURLEX_MULTI_LANGS
+    },
+    "id_newspapers": Source(
+        "id_newspapers", "CC-BY-4.0", "per-row publication date, 2016 to 2018", id_newspapers
+    ),
+    **{
+        f"se_{lang}": Source(
+            f"se_{lang}",
+            "CC-BY-SA-4.0",
+            "per-post CreationDate, filtered to before 2022",
+            (lambda lang: lambda l, s: stackexchange_local(l, s, lang))(lang),
+        )
+        for lang in SE_SITES
     },
     "fixtures": Source("fixtures", "public domain and own", "see fixtures/README.md", fixtures),
 }
