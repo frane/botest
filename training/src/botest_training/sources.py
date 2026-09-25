@@ -363,6 +363,87 @@ def wikipedia_dump(limit: int, seed: int, lang: str, snapshot: str = WIKI_SNAPSH
                 n += 1
 
 
+# mC4 is the only corpus with a real per-row timestamp in every target language, which
+# is what lets it serve as dated human text. It is also raw web crawl: most of what it
+# holds is search-engine bait. It enters only through the filter below, and it is
+# labelled `web`, never `forum`, because it is not forum writing and must not be
+# reported as if it were. For the twelve languages with no dated forum dump it is the
+# only informal register available at all; see training/LANGUAGES.md.
+MC4_CUTOFF = "2022-01-01"
+_MC4_SPAM = re.compile(
+    r"cookie|privacy policy|all rights reserved|©|terms of service|sign up|log in|subscribe|"
+    r"add to cart|free shipping|casino|viagra|click here",
+    re.I,
+)
+
+
+def _mc4_paragraphs(text: str, lang: str) -> list[str]:
+    """Only the lines that are paragraphs. A crawled page is mostly navigation, and
+    keeping the whole page would train the model on menus."""
+    out = []
+    for line in (l.strip() for l in text.splitlines()):
+        if not line:
+            continue
+        long_enough = len(line) >= 80 if lang in NO_SPACES else len(line.split()) >= 15
+        if long_enough:
+            out.append(" ".join(line.split()))
+    return out
+
+
+def _mc4_ok(text: str, lang: str) -> bool:
+    """Prose, not a shop front. Crude and deliberately strict: the cost of dropping a
+    good page is nothing, the cost of training on boilerplate is a worse detector."""
+    if _MC4_SPAM.search(text[:2000]):
+        return False
+    lines = _mc4_paragraphs(text, lang)
+    if len(lines) < 2:
+        return False
+    body = " ".join(lines)
+    if lang in NO_SPACES:
+        if not 200 <= len(body) <= 1200:
+            return False
+        stops = body.count("。") + body.count("！") + body.count("？")
+    else:
+        if not _ok(body, 60, 400):
+            return False
+        stops = body.count(". ") + body.count("! ") + body.count("? ")
+    if stops < 3:  # a list of keywords has no sentences
+        return False
+    words = body.split()
+    if words and len(set(words)) / len(words) < 0.4:  # keyword stuffing
+        return False
+    return sum(c.isdigit() for c in body) / max(len(body), 1) < 0.12
+
+
+def mc4(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Dated web prose: `timestamp` is per row, and every row seen so far is 2017-2020."""
+    from datasets import load_dataset
+
+    ds = load_dataset("allenai/c4", lang, split="train", streaming=True)
+    ds = ds.shuffle(seed=seed, buffer_size=2_000)
+    n = 0
+    for r in ds:
+        ts = str(r.get("timestamp", ""))
+        if not ts or ts >= MC4_CUTOFF:
+            continue
+        if not _mc4_ok(r["text"], lang):
+            continue
+        body = " ".join(_mc4_paragraphs(r["text"], lang))
+        yield {
+            "id": f"mc4-{lang}-{_sid(r.get('url', ''), ts)}",
+            "group": f"mc4-{lang}-{_sid(r.get('url', ''))}",
+            "lang": lang,
+            "label": "human",
+            "domain": "web",
+            "source": f"mc4/{lang} {ts[:7]}",
+            "model": "",
+            "text": body,
+        }
+        n += 1
+        if n >= limit:
+            return
+
+
 GUTENBERG = {
     # Public domain by age. Ids checked on 2026-09-22.
     "en": [849, 8092, 205, 64317, 22381, 1342, 1661, 308, 2701, 74, 76, 84, 98, 158, 345, 768, 1080, 1260, 1400, 2542,
