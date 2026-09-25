@@ -439,6 +439,11 @@ impl CandleScorer {
         let device = default_device()?;
         let (model, head) = ModernBertTokens::load(dir, precision, &device)?;
         let manifest: Manifest = toml::from_str(&std::fs::read_to_string(dir.join("model.toml"))?)?;
+        // What ran, not what the manifest asked for: BOTEST_F32_LAYERS overrides it.
+        let kept_f32: Vec<String> = match std::env::var("BOTEST_F32_LAYERS") {
+            Ok(v) => v.split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
+            Err(_) => manifest.f32_layers.clone(),
+        };
         let mut tokenizer =
             Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|e| anyhow::anyhow!("tokenizer.json: {e}"))?;
         tokenizer.with_truncation(None).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -461,7 +466,7 @@ impl CandleScorer {
                         Precision::Q8_0 => "q8_0",
                         Precision::Q8_0Weights => "q8_0-weights",
                     };
-                    match (precision, manifest.f32_layers.as_slice()) {
+                    match (precision, kept_f32.as_slice()) {
                         (Precision::F32, _) | (_, []) => base.to_string(),
                         (_, keep) => format!("{base} except {}", keep.join(", ")),
                     }
