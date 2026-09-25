@@ -39,6 +39,15 @@ from pathlib import Path
 import yaml
 
 from .labels import word_edit_ratio
+from .sources import NO_SPACES
+
+
+def long_enough(text: str, lang: str) -> bool:
+    """Twenty words, or sixty characters where words are not separated by spaces.
+
+    Counting Chinese or Japanese in whitespace-separated words rejects almost every
+    generation, because there is about one of them per paragraph."""
+    return len(text) >= 60 if lang in NO_SPACES else len(text.split()) >= 20
 
 # Prompts live in training/prompts/<lang>.yaml, one file per language, so adding a
 # language is adding data rather than editing code. Each file has `train` and
@@ -207,7 +216,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
             ledger.write_text(f"{state['spent']:.6f}\n")
             if state["spent"] >= args.max_usd:
                 state["stop"] = True
-            if text and len(text.split()) >= 20:
+            if text and long_enough(text, job["lang"]):
                 out.write(json.dumps(record(job, model, text, args.mode), ensure_ascii=False) + "\n")
                 out.flush()
                 state["done"] += 1
@@ -277,7 +286,7 @@ def run_cli(jobs, models, args, out) -> None:
                 state["failed"] += 1
             return
         text = clean(cli, r.stdout)
-        if r.returncode != 0 or not text or len(text.split()) < 20 or LEAK.match(text):
+        if r.returncode != 0 or not text or not long_enough(text, job["lang"]) or LEAK.match(text):
             with lock:
                 state["failed"] += 1
                 if state["failed"] <= 3 and r.returncode != 0:
@@ -341,7 +350,10 @@ def main() -> None:
     out_tok = sum(len(j["src"]["text"]) / 4 if j["src"] else 400 for j in jobs)
     print(f"{len(jobs)} jobs, about {in_tok / 1e6:.2f}M input and {out_tok / 1e6:.2f}M output tokens", file=sys.stderr)
     if args.backend in ("openrouter", "hf"):
+        # Same fallback the run uses: the held-out families have their own price list.
         table = prices().get(args.backend, {})
+        if not all(m in table for m in models):
+            table = prices().get(args.backend + "_heldout", {})
         est = sum((in_tok * table[m]["in"] + out_tok * table[m]["out"]) / 1e6 / len(models) for m in models if m in table)
         print(f"estimated ${est:.2f} at listed prices, cap ${args.max_usd}", file=sys.stderr)
     if args.dry_run:
