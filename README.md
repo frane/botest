@@ -93,7 +93,15 @@ verified ([training/DATING.md](training/DATING.md)).
 | spliced documents: the inserted run stands out, both directions | 100% |
 
 [eval/HELDOUT.md](eval/HELDOUT.md) carries the full tables, including what each number
-does not say.
+does not say. [eval/ATTACKED.md](eval/ATTACKED.md) measures the same model against
+typos, homoglyphs, invisible characters and synonym swaps.
+
+Two open detectors, named by method and Hugging Face path, run over the same set with
+the same measures in [eval/detectors/RESULTS.md](eval/detectors/RESULTS.md). The
+document numbers there are on a set built for this project and should be read that way.
+The sentence numbers are the reason this project trains a token head: inside a document
+where the provenance changes part way through, both open detectors point at the
+inserted run in under a third of documents, which is near chance.
 
 ## Limits
 
