@@ -1,0 +1,1 @@
+MiniMaxAI/MiniMax-M3,stepfun-ai/Step-3.7-Flash

@@ -101,7 +101,7 @@ def main() -> None:
                     r = client.chat.completions.create(
                         model=name,
                         messages=[{"role": "user", "content": prompt}],
-                        max_tokens=args.max_tokens,
+                        max_tokens=price.get("max_tokens", args.max_tokens),
                         temperature=0.8,
                         extra_body=price.get("extra") or None,
                     )

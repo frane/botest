@@ -17,17 +17,22 @@ openrouter:
 hf:
   deepseek-ai/DeepSeek-V4.1-Flash: {in: 0.2, out: 0.6, provider: deepinfra}
   zai-org/GLM-5.3: {in: 1.2, out: 4, provider: deepinfra, extra: {reasoning_effort: low}}
+  # Its provider refuses to disable thinking ("Disabling thinking is not supported")
+  # and it spends 3000 tokens on it before answering a mirror prompt, so a usable
+  # output costs three to four times what the others cost. Left in the table for the
+  # record and out of configs/hf_models.txt.
   Qwen/Qwen3.8-2.4T-A95B: {in: 2, out: 6.0, provider: deepinfra, extra: {reasoning_effort: none}}
   moonshotai/Kimi-K3: {in: 2.85, out: 14.25, provider: deepinfra, extra: {reasoning_effort: none}}
+  # max_tokens: these two think before answering and return nothing at 1500.
   tencent/Hy4-preview: {in: 0.834, out: 2.501, provider: novita, extra: {chat_template_kwargs: {enable_thinking: false}}}
   meta-models/Muse-Glimmer-30B: {in: 0.3, out: 1.2, provider: deepinfra, extra: {chat_template_kwargs: {enable_thinking: false}}}
   ibm-granite/granite-4.2-30b: {in: 0.16, out: 0.65, provider: deepinfra, extra: {reasoning_effort: none}}
   thinkingmachines/Inkling: {in: 1, out: 4.05, provider: together, extra: {reasoning_effort: none}}
   swiss-ai/Apertus-v1.5-70B: {in: 0.82, out: 2.92, provider: publicai}
-  MiniMaxAI/MiniMax-M3: {in: 0.3, out: 1.2, provider: novita}
+  MiniMaxAI/MiniMax-M3: {in: 0.3, out: 1.2, provider: novita, max_tokens: 3000}
   google/gemma-4-31B-it: {in: 0.13, out: 0.38, provider: deepinfra}
   inclusionAI/Ling-3.0-flash: {in: 0.06, out: 0.18, provider: novita, extra: {reasoning_effort: none}}
-  stepfun-ai/Step-3.7-Flash: {in: 0.2, out: 1.15, provider: deepinfra, extra: {reasoning_effort: low}}
+  stepfun-ai/Step-3.7-Flash: {in: 0.2, out: 1.15, provider: deepinfra, extra: {reasoning_effort: low}, max_tokens: 3000}
   XiaomiMiMo/MiMo-V2.5-Pro: {in: 0.522, out: 1.044, provider: novita}
 
 # Held-out evaluation only: generator families and versions that never appear in

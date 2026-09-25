@@ -182,7 +182,9 @@ def run_api(jobs, models, args, out, backend: str) -> None:
                     model=name,
                     messages=[{"role": "user", "content": job["prompt"]}],
                     temperature=args.temperature,
-                    max_tokens=args.max_tokens,
+                    # A model that thinks before answering needs room for both, or it
+                    # returns an empty string and the job is paid for and wasted.
+                    max_tokens=price.get("max_tokens", args.max_tokens),
                     timeout=180,
                     extra_body=price.get("extra") or None,
                 )
