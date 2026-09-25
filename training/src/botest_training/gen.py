@@ -157,7 +157,7 @@ def run_api(jobs, models, args, out, backend: str) -> None:
         if m not in table:
             sys.exit(f"no price for {m} under {backend} in configs/prices.yaml; add it before spending")
     lock = threading.Lock()
-    state = {"spent": 0.0, "done": 0, "failed": 0, "stop": False}
+    state = {"spent": 0.0, "done": 0, "failed": 0, "short": 0, "stop": False}
     # Resume: jobs whose record already sits in the output file are skipped.
     have = set()
     if Path(out.name).exists():
@@ -220,6 +220,10 @@ def run_api(jobs, models, args, out, backend: str) -> None:
                 out.write(json.dumps(record(job, model, text, args.mode), ensure_ascii=False) + "\n")
                 out.flush()
                 state["done"] += 1
+            else:
+                # Paid for and thrown away: worth counting, because a prompt that makes
+                # a model answer in two sentences wastes half a round's budget quietly.
+                state["short"] += 1
         return cost
 
     with ThreadPoolExecutor(args.workers) as ex:
@@ -227,9 +231,14 @@ def run_api(jobs, models, args, out, backend: str) -> None:
         for k, f in enumerate(as_completed(futures), 1):
             f.result()
             if k % 200 == 0:
-                print(f"{k}/{len(jobs)} jobs, {state['done']} kept, {state['failed']} failed, ${state['spent']:.2f}", file=sys.stderr)
+                print(
+                f"{k}/{len(jobs)} jobs, {state['done']} kept, {state['short']} too short, "
+                f"{state['failed']} failed, ${state['spent']:.2f}",
+                file=sys.stderr,
+            )
     print(
-        f"{'stopped at cap' if state['stop'] else 'done'}: {state['done']} kept, {state['failed']} failed, ${state['spent']:.2f} (cap {args.max_usd})",
+        f"{'stopped at cap' if state['stop'] else 'done'}: {state['done']} kept, {state['short']} too short, "
+        f"{state['failed']} failed, ${state['spent']:.2f} (cap {args.max_usd})",
         file=sys.stderr,
     )
 
