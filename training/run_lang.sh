@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# One language's data, end to end: human rows, generated mirrors and polished pairs,
+# spliced documents in both directions, and that language's own frozen held-out set.
+#
+#   run_lang.sh <lang> [mirrors] [polish]
+#   DRY=1 run_lang.sh es          # print the job counts and costs, spend nothing
+#
+# Generators are chosen per language from runs/v1/lang_probe.jsonl: a model that
+# answered the probe in the wrong language, or not at all, is not asked again. Costs
+# are capped per call with --max-usd, so a wrong estimate stops the run instead of
+# emptying the budget.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+LANG_CODE="${1:?usage: run_lang.sh <lang> [mirrors] [polish]}"
+MIRRORS="${2:-3000}"
+POLISH="${3:-1800}"
+DRY="${DRY:-}"
+ROOT="runs/v1/lang/$LANG_CODE"
+PROBE="runs/v1/lang_probe.jsonl"
+# Headroom over the estimate: the run stops at the cap rather than silently going over.
+CAP_MIRROR="${CAP_MIRROR:-6}"
+CAP_POLISH="${CAP_POLISH:-4}"
+
+models() {  # models that wrote this language in the probe
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+lang, path = sys.argv[1], sys.argv[2]
+ok = [json.loads(l) for l in open(path)]
+names = [r["model"] for r in ok if r["lang"] == lang and r["ok"]]
+if not names:
+    sys.exit(f"no generator wrote {lang} in the probe")
+print(",".join(dict.fromkeys(names)))
+PY
+}
+
+[ -f "$PROBE" ] || { echo "run lang_probe.py first: $PROBE is missing" >&2; exit 1; }
+TRAIN_MODELS="$(models "$LANG_CODE" "$PROBE")"
+HELDOUT_MODELS="$(tr -d ' \n' < configs/hf_models_heldout.txt)"
+echo "== $LANG_CODE: $(echo "$TRAIN_MODELS" | tr ',' '\n' | wc -l | tr -d ' ') generators for training data" >&2
+
+run() { if [ -n "$DRY" ]; then echo "+ $*" >&2; "$@" --dry-run; else "$@"; fi; }
+
+# 1. Human rows. The generated files in the config are optional, so this works before
+#    anything has been generated and again afterwards.
+uv run python -m botest_training.build "configs/lang/$LANG_CODE.yaml"
+
+# 2. Generated mirrors and polished pairs from the models that can write the language.
+run uv run python -m botest_training.gen --mode mirror --backend hf --models "$TRAIN_MODELS" \
+  --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$MIRRORS" --max-usd "$CAP_MIRROR" \
+  --workers 32 --out "$ROOT/gen/mirror.jsonl"
+run uv run python -m botest_training.gen --mode polish --backend hf --models "$TRAIN_MODELS" \
+  --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$POLISH" --max-usd "$CAP_POLISH" \
+  --workers 32 --out "$ROOT/gen/polish.jsonl"
+
+[ -n "$DRY" ] && exit 0
+
+# 3. Mixed provenance, both directions. Free: it rearranges what we already have.
+uv run python -m botest_training.mixed --human "$ROOT/data/train.jsonl" \
+  --generated "$ROOT/gen/mirror.jsonl" --lang "$LANG_CODE" --limit 6000 --out "$ROOT/mixed/spliced.jsonl"
+uv run python -m botest_training.mixed --human "$ROOT/data/train.jsonl" \
+  --generated "$ROOT/gen/mirror.jsonl" --lang "$LANG_CODE" --limit 4000 --reverse \
+  --out "$ROOT/mixed/spliced_rev.jsonl"
+
+# 4. Rebuild, now with the generated and spliced rows in it.
+uv run python -m botest_training.build "configs/lang/$LANG_CODE.yaml"
+
+# 5. That language's frozen held-out set: test-split documents, generator families that
+#    produced none of the training data, and prompt wording that never appears in it.
+uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
+uv run python -m botest_training.gen --mode mirror --backend hf --models "$HELDOUT_MODELS" \
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 1500 \
+  --max-usd 3 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
+uv run python -m botest_training.gen --mode polish --backend hf --models "$HELDOUT_MODELS" \
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 1000 \
+  --max-usd 2 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
+uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
+
+echo "== $LANG_CODE done: $ROOT/data and $ROOT/heldout" >&2
+wc -l "$ROOT"/data/*.jsonl "$ROOT"/heldout/*.jsonl >&2
