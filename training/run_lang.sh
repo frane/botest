@@ -49,9 +49,9 @@ run() {
   stage="$1"; shift
   if [ -n "$DRY" ]; then echo "+ $*" >&2; "$@" --dry-run; return; fi
   log="$(mktemp)"
-  "$@" 2> >(tee "$log" >&2)
-  usd="$(grep -oE '\$[0-9]+\.[0-9]+ \(cap' "$log" | tail -1 | tr -d '$' | cut -d' ' -f1)"
-  [ -n "$usd" ] && uv run budget.py add "$LANG_CODE" "$stage" "$usd"
+  "$@" 2>&1 | tee "$log" >&2
+  usd="$(awk -F'[$ ]' '/^done:|^stopped at cap:/ {for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+$/) v = $i} END {print v}' "$log")"
+  if [ -n "$usd" ]; then uv run budget.py add "$LANG_CODE" "$stage" "$usd"; fi
   rm -f "$log"
 }
 
