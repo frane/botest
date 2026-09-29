@@ -7,3 +7,6 @@ __pycache__/
 /eval/preference/ratings/
 /eval/runs/raid/raid_test.jsonl
 /eval/runs/raid/raid_test.csv
+/desktop/src-tauri/target
+/desktop/src-tauri/gen
+/desktop/dist

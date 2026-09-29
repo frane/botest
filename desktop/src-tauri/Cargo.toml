@@ -1,0 +1,29 @@
+[package]
+name = "botest-desktop"
+description = "The same detector and the same page, as a desktop application. No server, no network after the model is installed."
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.85"
+# Its own workspace: the root one is what CI builds and tests, and pulling a webview
+# toolkit into `cargo test --workspace` would cost every contributor a system
+# dependency they do not need to run the tests.
+
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# The detector itself: the same crates the CLI uses, by path, so there is one core.
+botest = { path = "../../crates/botest", default-features = false, features = ["candle"] }
+botest-core = { path = "../../crates/botest-core", default-features = false, features = ["candle"] }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

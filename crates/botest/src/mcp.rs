@@ -205,7 +205,9 @@ mod tests {
         assert!(sc["doc"]["score"].is_null());
         assert_eq!(sc["doc"]["assessable"], false);
         assert_eq!(sc["calibration"]["calibrated"], false);
-        assert!(sc["doc"]["reason"].as_str().unwrap().contains("No assessment"));
+        // That fixture is a fragment, so the length floor answers before the language
+        // one does; either way the JSON carries a reason and no level.
+        assert!(sc["doc"]["reason"].as_str().unwrap().starts_with("Too short to judge"));
         assert!(sc["spans"].as_array().unwrap().is_empty());
     }
 

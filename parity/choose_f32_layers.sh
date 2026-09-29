@@ -16,6 +16,11 @@ cd "$(dirname "$0")/.."
 MODEL="${1:?usage: parity/choose_f32_layers.sh <model dir>}"
 MODEL="$(cd "$MODEL" && pwd)"
 
+# The committed references belong to the untrained export CI uses. This script needs
+# references for the model being measured, so it borrows the files and puts the
+# originals back on the way out, however it exits.
+trap 'git checkout -- parity/reference_f32.jsonl parity/reference_q8w.jsonl 2>/dev/null || true' EXIT INT TERM
+
 echo "PyTorch references for $MODEL" >&2
 ( cd training && uv run python ../parity/make_reference_f32.py "$MODEL" > ../parity/reference_f32.jsonl )
 ( cd training && uv run python ../parity/make_reference_q8w.py "$MODEL" > ../parity/reference_q8w.jsonl )

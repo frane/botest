@@ -88,6 +88,9 @@ pub struct Engine {
 /// fragment carries no mark at all.
 pub const MIN_SENTENCE_WORDS: usize = 5;
 
+/// What `resolve_lang` reports when the text gives it nothing to go on.
+pub const UNKNOWN_LANG: &str = "und";
+
 pub const MAX_INPUT_BYTES: usize = 1 << 20;
 
 /// The sentences the scorer works on: the segmenter's sentences with fragments folded
@@ -115,6 +118,7 @@ fn scoring_sentences_with(f: &FeatureReport, min_words: usize) -> Vec<botest_fea
 /// Language name for a message, so a refusal reads as a sentence rather than a code.
 fn lang_name(code: &str) -> &str {
     match code {
+        UNKNOWN_LANG => "an unrecognised language",
         "en" => "English",
         "de" => "German",
         "fr" => "French",
@@ -150,10 +154,16 @@ impl Engine {
         }
     }
 
+    /// The language to score in: the caller's, or one the stop words actually support.
+    ///
+    /// When the guess has no evidence this used to fall back to English, which meant a
+    /// German product sheet with almost no function words in it was scored by an
+    /// English-only model and called heavy at 0.99. Unknown is not English: it gets the
+    /// same refusal as any language this version cannot judge.
     pub fn resolve_lang(&self, text: &str, lang: Option<&Lang>) -> Lang {
         match lang {
             Some(l) => l.clone(),
-            None => self.analyzer.guess_lang(text).unwrap_or_else(|| Lang::new("en")),
+            None => self.analyzer.guess_lang(text).unwrap_or_else(|| Lang::new(UNKNOWN_LANG)),
         }
     }
 
@@ -211,28 +221,33 @@ impl Engine {
 
     /// The length floor for a language: its own when the calibration sets one.
     fn min_words_for_model(&self, lang: &Lang) -> usize {
-        self.calibration
-            .for_lang(lang)
-            .min_words_for_model
-            .unwrap_or(self.calibration.fusion.min_words_for_model)
+        self.calibration.for_lang(lang).min_words_for_model.unwrap_or(self.calibration.fusion.min_words_for_model)
     }
 
     fn assessable(&self, lang: &Lang, words: usize) -> Option<String> {
-        if !self.calibration.for_lang(lang).calibrated {
-            let langs: Vec<&str> =
-                self.calibration.languages.iter().filter(|(_, c)| c.calibrated).map(|(k, _)| k.as_str()).collect();
-            let names: Vec<&str> = langs.iter().map(|c| lang_name(c)).collect();
-            return Some(match names.len() {
-                0 => "No language is supported in this version. No assessment.".to_string(),
-                1 => format!("Only {} is supported in this version. No assessment.", names[0]),
-                _ => format!("Only {} are supported in this version. No assessment.", names.join(" and ")),
-            });
-        }
+        // Length first. A four-word fragment cannot be identified by language either,
+        // but "too short to judge" is the useful half of that truth: the language guess
+        // is unreliable *because* the text is short, and more text fixes both.
         if words < self.min_words_for_model(lang) {
             return Some(format!(
                 "Too short to judge: this version needs at least {} words in full sentences.",
                 self.min_words_for_model(lang)
             ));
+        }
+        if !self.calibration.for_lang(lang).calibrated {
+            let langs: Vec<&str> =
+                self.calibration.languages.iter().filter(|(_, c)| c.calibrated).map(|(k, _)| k.as_str()).collect();
+            let names: Vec<&str> = langs.iter().map(|c| lang_name(c)).collect();
+            let supported = match names.len() {
+                0 => "No language is supported in this version.".to_string(),
+                1 => format!("Only {} is supported in this version.", names[0]),
+                _ => format!("Only {} are supported in this version.", names.join(" and ")),
+            };
+            return Some(if lang.as_str() == UNKNOWN_LANG {
+                format!("The language of this text could not be identified, so it is not assessed. {supported}")
+            } else {
+                format!("{supported} No assessment.")
+            });
         }
         None
     }
@@ -255,8 +270,11 @@ impl Engine {
         // Only sentences long enough to judge count towards the length floor, and both
         // floors come from the language's own calibration when it sets them.
         let min_sentence = self.min_sentence_words(&lang);
-        let scored_words: usize =
-            scoring_sentences_with(&features, min_sentence).iter().filter(|s| s.words >= min_sentence).map(|s| s.words).sum();
+        let scored_words: usize = scoring_sentences_with(&features, min_sentence)
+            .iter()
+            .filter(|s| s.words >= min_sentence)
+            .map(|s| s.words)
+            .sum();
         if let Some(reason) = self.assessable(&lang, scored_words) {
             notes.push(reason.clone());
             return Ok((
