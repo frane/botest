@@ -5,3 +5,5 @@ __pycache__/
 /training/runs/
 /training/.venv/
 /eval/preference/ratings/
+/eval/runs/raid/raid_test.jsonl
+/eval/runs/raid/raid_test.csv

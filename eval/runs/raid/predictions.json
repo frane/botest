@@ -1,6 +1,6 @@
 {
  "note": "This detector was trained on RAID's train split. Its generators, domains and prompt shapes are therefore all seen data, and any score the benchmark returns is an upper bound on what it would do on an unfamiliar one. The project's own held-out set (eval/HELDOUT.md) uses generator families that produced no training data at all; that is the number to compare against other work.",
- "model": "model",
+ "model": "mmbert-botest-v1-r7",
  "predictions": [
   {
    "id": "76f45695-9bf7-4bad-8f74-1662951f04c0",
