@@ -107,6 +107,19 @@ The sentence numbers are the reason this project trains a token head: inside a d
 where the provenance changes part way through, both open detectors point at the
 inserted run in under a third of documents, which is near chance.
 
+## Speed and size
+
+On an M-series laptop, scoring 200 held-out documents of about 150 words each, three
+runs back to back: 3.4, 4.0 and 4.3 documents per second, median 144 to 169 ms per
+document, p95 313 to 462 ms, 1.0 GB resident. The spread between identical runs is
+wider than any difference this file would otherwise report, so the range is the number.
+The model is 563 MB of weights plus 34 MB of tokeniser on disk, downloaded once by
+`botest model fetch`. Reproduce with `uv run eval/throughput.py --model-dir <dir>`,
+on an idle machine.
+
+The rule layer alone runs in about 0.15 ms per document, which is why `gate` over a
+large corpus is cheap when it does not need the model.
+
 ## Limits
 
 - One language is calibrated in this build. Every other language gets no verdict.
