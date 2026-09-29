@@ -107,6 +107,16 @@ enum Cmd {
         /// Take the client IP from the first X-Forwarded-For entry. Only behind a proxy you control.
         #[arg(long)]
         trust_forwarded_for: bool,
+        /// Serve to a network rather than to this machine: binds 0.0.0.0:8177 unless
+        /// --bind says otherwise, keeps the rate limit on, and caps how much text one
+        /// request may carry. Binding a port to the world is a decision, so it has to
+        /// be asked for rather than arrived at by editing a default.
+        #[arg(long)]
+        public: bool,
+        /// Largest text a single request may carry, in kilobytes. Public mode defaults
+        /// to 64; the local default is whatever the core allows.
+        #[arg(long)]
+        max_kb: Option<usize>,
         #[command(flatten)]
         e: EngineArgs,
     },
@@ -315,9 +325,16 @@ fn run(cli: Cli) -> Result<u8, Fail> {
             }
             Ok(EXIT_OK)
         }
-        Cmd::Serve { bind, rate_limit, trust_forwarded_for, e } => {
+        Cmd::Serve { bind, rate_limit, trust_forwarded_for, public, max_kb, e } => {
             let engine = build_engine(&e)?;
-            serve::run(engine, &bind, rate_limit, trust_forwarded_for).map_err(Fail::input)?;
+            let bind = if public && bind == "127.0.0.1:8177" { "0.0.0.0:8177".to_string() } else { bind };
+            if public && rate_limit == 0 {
+                return Err(Fail::input(anyhow::anyhow!(
+                    "--public with --rate-limit 0 would serve a model to the internet with no limit at all"
+                )));
+            }
+            let limit_kb = max_kb.unwrap_or(if public { 64 } else { botest_core::MAX_INPUT_BYTES / 1024 });
+            serve::run(engine, &bind, rate_limit, trust_forwarded_for, limit_kb * 1024).map_err(Fail::input)?;
             Ok(EXIT_OK)
         }
         Cmd::Mcp { e } => {

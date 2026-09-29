@@ -197,6 +197,13 @@ async fn rate_limit(
 }
 
 pub fn router(engine: Engine, rate_per_minute: u32, trust_forwarded_for: bool) -> Router {
+    router_with_limit(engine, rate_per_minute, trust_forwarded_for, MAX_INPUT_BYTES * 2 + 4096)
+}
+
+/// `max_body` is what a single request may carry. A public deployment wants a smaller
+/// number than a local one: the cost of a request is a model forward pass, so the body
+/// size is the only thing standing between one client and the machine.
+pub fn router_with_limit(engine: Engine, rate_per_minute: u32, trust_forwarded_for: bool, max_body: usize) -> Router {
     let st = Arc::new(AppState {
         engine,
         limiter: (rate_per_minute > 0)
@@ -210,11 +217,17 @@ pub fn router(engine: Engine, rate_per_minute: u32, trust_forwarded_for: bool) -
         .route("/gate", post(gate))
         .route("/diff", post(diff))
         .layer(middleware::from_fn_with_state(st.clone(), rate_limit))
-        .layer(DefaultBodyLimit::max(MAX_INPUT_BYTES * 2 + 4096))
+        .layer(DefaultBodyLimit::max(max_body))
         .with_state(st)
 }
 
-pub fn run(engine: Engine, bind: &str, rate_per_minute: u32, trust_forwarded_for: bool) -> anyhow::Result<()> {
+pub fn run(
+    engine: Engine,
+    bind: &str,
+    rate_per_minute: u32,
+    trust_forwarded_for: bool,
+    max_body: usize,
+) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_writer(std::io::stderr)
@@ -222,8 +235,16 @@ pub fn run(engine: Engine, bind: &str, rate_per_minute: u32, trust_forwarded_for
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     rt.block_on(async move {
         let listener = tokio::net::TcpListener::bind(bind).await?;
-        eprintln!("botest serving on http://{}", listener.local_addr()?);
-        let app = router(engine, rate_per_minute, trust_forwarded_for);
+        let addr = listener.local_addr()?;
+        eprintln!(
+            "botest serving on http://{addr}, {} per minute per client, {} KB per request",
+            if rate_per_minute == 0 { "no limit".into() } else { rate_per_minute.to_string() },
+            max_body / 1024
+        );
+        if !addr.ip().is_loopback() {
+            eprintln!("this port is reachable from outside this machine; texts are scored and dropped, never stored");
+        }
+        let app = router_with_limit(engine, rate_per_minute, trust_forwarded_for, max_body);
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(async {
                 let _ = tokio::signal::ctrl_c().await;

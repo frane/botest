@@ -32,6 +32,7 @@ botest report draft.md                # readable, worst sentences first
 botest gate --max 0.4 corpus/*.md     # data hygiene: exit 1 above the line
 botest diff before.md after.md        # edit ratio and both scores
 botest serve                          # same JSON over HTTP on 127.0.0.1:8177, page at /
+botest serve --public                 # bind 0.0.0.0, keep the rate limit, cap a request at 64 KB
 botest mcp                            # MCP server on stdio
 ```
 
@@ -119,6 +120,25 @@ on an idle machine.
 
 The rule layer alone runs in about 0.15 ms per document, which is why `gate` over a
 large corpus is cheap when it does not need the model.
+
+## Three deliveries, one binary
+
+The command line, the page it serves, and the desktop application are the same core and
+the same page.
+
+- **Local.** `botest serve` listens on 127.0.0.1 and serves the page at `/`.
+- **Hosted.** `botest serve --public` is the deployable: it binds 0.0.0.0, keeps the
+  per-IP rate limit (refusing to start with `--rate-limit 0`), caps one request at 64 KB
+  of text, and answers `GET /health`. `Dockerfile` builds that image; the model is not
+  baked in but fetched into a volume on first start. Behind a proxy add
+  `--trust-forwarded-for` so the limit counts clients rather than the proxy.
+- **Desktop.** `desktop/` is a Tauri application that loads the same page from its
+  bundle and calls the same core in-process: no server, no port, and no network at all
+  once the model is installed. `cd desktop/src-tauri && cargo tauri build`.
+
+Texts are scored and dropped in every one of them. The page keeps the last thirty texts
+you checked in the browser's own store, or the application's data directory, and nothing
+else is written anywhere.
 
 ## Limits
 
