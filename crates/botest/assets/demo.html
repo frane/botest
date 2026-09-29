@@ -76,10 +76,15 @@ details { margin-top: 28px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif;
 #recent ul { list-style: none; margin: 10px 0 0; padding: 0; }
 #recent li { border-top: 1px solid var(--line); }
 #recent button.item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--fg);
-  font: 14px/1.5 ui-serif, Georgia, serif; letter-spacing: 0; text-transform: none; padding: 9px 2px; cursor: pointer; }
-#recent button.item:hover { color: var(--accent); }
-#recent button.item .when { color: var(--muted); font: 12px ui-sans-serif, system-ui, sans-serif; }
-button.quiet { background: none; color: var(--muted); border: 1px solid var(--line); padding: 7px 14px; font-size: 12px; }
+  font: 15px/1.45 ui-serif, Georgia, serif; letter-spacing: 0; text-transform: none; padding: 10px 2px; cursor: pointer; }
+#recent button.item:hover .what { color: var(--accent); }
+#recent .what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent .meta { display: block; margin-top: 2px; color: var(--muted);
+  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
+#recent .meta .dot { padding: 0 .4em; }
+button.quiet { background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
+  padding: 6px 12px; font: 12px ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; text-transform: none; }
+button.quiet:hover { color: var(--fg); border-color: var(--muted); }
 summary { cursor: pointer; width: max-content; }
 details dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 10px 0 0; }
 details dt { color: var(--muted); }
@@ -107,7 +112,7 @@ footer { margin-top: 56px; color: var(--muted); font: 14px ui-sans-serif, system
       <details id="recent" hidden>
         <summary>Recent texts</summary>
         <ul id="recent-list"></ul>
-        <p><button id="forget" class="quiet">Forget them</button></p>
+        <p><button id="forget" class="quiet">Forget these</button></p>
       </details>
     </section>
 
@@ -117,7 +122,6 @@ footer { margin-top: 56px; color: var(--muted); font: 14px ui-sans-serif, system
       <div id="out"></div>
       <p id="howto" class="hint" hidden>A mark means the model read that sentence as generated. Select any mark to see what was found in it.</p>
       <div id="why" hidden></div>
-      <p id="anyway" hidden><button class="quiet">Check it as English anyway</button></p>
       <details id="details">
         <summary>Details</summary>
         <dl id="detail-list"></dl>
@@ -191,14 +195,8 @@ function render(text, r, forced) {
     $("#verdict").textContent = r.doc.reason || "No assessment.";
     out.textContent = "";
     $("#details").hidden = true;
-    // A refusal with no way forward is a dead end. There are two of them: too short,
-    // which only more text fixes, and a language this build cannot judge - and that one
-    // is sometimes the guess being wrong rather than the text being foreign.
-    const aboutLanguage = r.doc.words >= 30 && !forced;
-    $("#anyway").hidden = !aboutLanguage;
     return;
   }
-  $("#anyway").hidden = true;
   // Offsets are UTF-8 byte offsets; slice the encoded bytes. Neighbouring marked
   // sentences join into one mark so the page does not look like a striped page.
   const bytes = enc.encode(text);
@@ -398,8 +396,11 @@ function drawRecent() {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.className = "item";
-    b.innerHTML = esc(one(item.text, 70)) + '<span class="when"> — ' + esc(item.verdict || "") +
-      ", " + esc(when(item.at)) + "</span>";
+    const verdict = (item.verdict || "").replace(/\.$/, "");
+    b.innerHTML =
+      '<span class="what">' + esc(one(item.text, 90)) + "</span>" +
+      '<span class="meta">' + esc(when(item.at)) +
+      (verdict ? '<span class="dot">&middot;</span>' + esc(verdict) : "") + "</span>";
     b.addEventListener("click", () => {
       $("#text").value = item.text;
       $("#text").focus();
@@ -421,7 +422,6 @@ $("#forget").addEventListener("click", () => {
 drawRecent();
 
 $("#go").addEventListener("click", () => check());
-$("#anyway").querySelector("button").addEventListener("click", () => check("en"));
 $("#text").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") check();
 });

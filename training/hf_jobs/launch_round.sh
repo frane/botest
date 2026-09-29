@@ -23,7 +23,10 @@ if [ -z "$DATA_OVERRIDE" ]; then
 fi
 tmp="$(mktemp -d)"; rsync -a --exclude __pycache__ src configs pyproject.toml "$tmp/"
 hf upload "$REPO" "$tmp" code --repo-type dataset
-if [ -z "$DATA_OVERRIDE" ]; then
+# An override usually points at data already in the repo; BOTEST_UPLOAD_DATA=1 says it
+# does not. Getting this wrong costs a job that downloads the code, finds no data and
+# dies, which is how the first multilingual round ended.
+if [ -z "$DATA_OVERRIDE" ] || [ -n "${BOTEST_UPLOAD_DATA:-}" ]; then
   hf upload "$REPO" "$DATA" "$DATA" --repo-type dataset
 fi
 set -- --repo "$REPO" --stage train --round "$ROUND" --data "$DATA"

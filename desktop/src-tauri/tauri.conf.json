@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Et tu, bot?",
+  "productName": "Bot est",
   "version": "0.1.0",
   "identifier": "app.ettubot.desktop",
   "build": {
@@ -9,7 +9,7 @@
   "app": {
     "windows": [
       {
-        "title": "Et tu, bot?",
+        "title": "Bot\u00b7est",
         "width": 1180,
         "height": 860,
         "minWidth": 380,
