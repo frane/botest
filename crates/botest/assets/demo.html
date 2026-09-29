@@ -34,8 +34,7 @@ main { max-width: 680px; margin: 0 auto; padding: 56px 16px 72px; }
 @media (min-width: 900px) {
   main { max-width: 1160px; }
   #panes { grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
-  #panes.alone { grid-template-columns: minmax(0, 680px); justify-content: center; }
-  #text { min-height: 420px; }
+  #text { min-height: 300px; }
 }
 /* An inscription, not a logo: capitals, wide letterspacing, an interpunct where the
    Romans put one. The name says what the verdict says. */
@@ -44,7 +43,7 @@ h1 { font: 400 34px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 h1 .dot { color: var(--mark-edge); padding: 0 .06em; }
 .lede { color: var(--muted); margin: 0 0 28px; font-size: 16px; }
 .lede em { font-style: italic; color: var(--fg); }
-textarea { width: 100%; min-height: 200px; padding: 16px 18px; font: 16px/1.6 ui-serif, Georgia, serif; color: var(--fg);
+textarea { width: 100%; min-height: 200px; overflow-y: auto; padding: 16px 18px; font: 16px/1.6 ui-serif, Georgia, serif; color: var(--fg);
   background: var(--card); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
 textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 textarea.drop { border-color: var(--accent); }
@@ -55,12 +54,21 @@ button { font: 600 14px ui-sans-serif, system-ui, sans-serif; letter-spacing: .1
 button:disabled { opacity: .5; cursor: default; }
 .hint { color: var(--muted); font: 14px ui-sans-serif, system-ui, sans-serif; }
 #result { margin-top: 8px; }
+#waiting { margin-top: 8px; }
+#waiting .hint { max-width: 34em; }
+@media (max-width: 899px) { #waiting { display: none; } }
 #verdict { font: 400 21px/1.35 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
   margin: 0 0 16px; }
 #out { white-space: pre-wrap; overflow-wrap: anywhere; }
 mark { background: var(--mark); color: inherit; border-bottom: 2px solid var(--mark-edge); border-radius: 2px;
   padding: 0 1px; cursor: pointer; }
-mark:hover, mark[aria-current="true"] { background: var(--mark-edge); }
+/* One colour, three weights. A faint mark and a strong one are not the same claim, and
+   the page said them in the same voice. */
+mark.light { background: color-mix(in srgb, var(--mark) 45%, transparent); border-bottom-color: color-mix(in srgb, var(--mark-edge) 55%, transparent); }
+mark.moderate { background: color-mix(in srgb, var(--mark) 75%, transparent); }
+mark.heavy { background: var(--mark); }
+mark:hover { border-bottom-width: 3px; }
+mark[aria-current="true"] { background: var(--mark-edge); border-bottom-color: var(--accent); }
 mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #summary { margin: -8px 0 16px; }
 #howto { margin: 14px 0 0; }
@@ -102,7 +110,7 @@ footer { margin-top: 56px; color: var(--muted); font: 14px ui-sans-serif, system
   <h1>Bot<span class="dot">&middot;</span>est</h1>
   <p class="lede"><em>Et tu, bot?</em> Paste a text. The sentences that read as generated are marked.</p>
 
-  <div id="panes" class="alone">
+  <div id="panes">
     <section id="input">
       <textarea id="text" spellcheck="false" aria-label="Text to check" placeholder="Paste text here"></textarea>
       <div class="row">
@@ -114,6 +122,11 @@ footer { margin-top: 56px; color: var(--muted); font: 14px ui-sans-serif, system
         <ul id="recent-list"></ul>
         <p><button id="forget" class="quiet">Forget these</button></p>
       </details>
+    </section>
+
+    <section id="waiting">
+      <p class="hint">The result appears here: the text with the sentences that read as
+      generated marked, and what was found in each of them.</p>
     </section>
 
     <section id="result" hidden aria-live="polite">
@@ -159,6 +172,7 @@ function details(r) {
 
 function show(resultVisible) {
   $("#result").hidden = !resultVisible;
+  $("#waiting").hidden = resultVisible;
   $("#panes").classList.toggle("alone", !resultVisible);
 }
 
@@ -211,12 +225,12 @@ function render(text, r, forced) {
     runs.push({ start: s.start, end: joined ? next.start : s.end, span: s });
   });
   let html = "", pos = 0, marked = 0;
-  for (const { start: a, end: b } of runs) {
+  for (const { start: a, end: b, span } of runs) {
     if (a < pos) continue;
     html += esc(dec.decode(bytes.slice(pos, a)));
     const piece = dec.decode(bytes.slice(a, b));
     marked += piece.split(/\s+/).filter(Boolean).length;
-    html += "<mark>" + esc(piece) + "</mark>";
+    html += '<mark class="' + esc(span.level) + '">' + esc(piece) + "</mark>";
     pos = b;
   }
   html += esc(dec.decode(bytes.slice(pos)));
@@ -422,6 +436,14 @@ $("#forget").addEventListener("click", () => {
 drawRecent();
 
 $("#go").addEventListener("click", () => check());
+const box0 = $("#text");
+function grow() {
+  box0.style.height = "auto";
+  box0.style.height = Math.min(Math.max(box0.scrollHeight + 2, 200), 620) + "px";
+}
+box0.addEventListener("input", grow);
+grow();
+
 $("#text").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") check();
 });
