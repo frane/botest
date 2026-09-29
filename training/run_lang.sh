@@ -25,23 +25,27 @@ PROBE="runs/v1/lang_probe.jsonl"
 CAP_MIRROR="${CAP_MIRROR:-6}"
 CAP_POLISH="${CAP_POLISH:-4}"
 
-models() {  # models that wrote this language in the probe
-  python3 - "$1" "$2" <<'PY'
+models() {  # models that wrote this language in the probe and are still in the list
+  python3 - "$1" "$2" "$3" <<'INNER'
 import json, sys
-lang, path = sys.argv[1], sys.argv[2]
-ok = [json.loads(l) for l in open(path)]
-names = [r["model"] for r in ok if r["lang"] == lang and r["ok"]]
+lang, path, models_file = sys.argv[1], sys.argv[2], sys.argv[3]
+allowed = [m for m in open(models_file).read().strip().split(",") if m]
+rows = [json.loads(l) for l in open(path)]
+# The probe file keeps every model ever probed, including ones dropped from the
+# list since; a language must use the list that is current, or a model removed for
+# costing five times the mean comes back through the probe.
+names = [r["model"] for r in rows if r["lang"] == lang and r["ok"] and r["model"] in allowed]
 if not names:
-    sys.exit(f"no generator wrote {lang} in the probe")
+    sys.exit(f"no generator in {models_file} wrote {lang} in the probe")
 print(",".join(dict.fromkeys(names)))
-PY
+INNER
 }
 
 [ -f "$PROBE" ] || { echo "run lang_probe.py first: $PROBE is missing" >&2; exit 1; }
 # Stop before starting rather than after overspending. The figure is what this
 # language is expected to cost end to end, from the pilot's realised numbers.
 uv run budget.py check "$LANG_CODE" "${EXPECT_USD:-6.6}"
-TRAIN_MODELS="$(models "$LANG_CODE" "$PROBE")"
+TRAIN_MODELS="$(models "$LANG_CODE" "$PROBE" configs/hf_models.txt)"
 HELDOUT_MODELS="$(tr -d ' \n' < configs/hf_models_heldout.txt)"
 echo "== $LANG_CODE: $(echo "$TRAIN_MODELS" | tr ',' '\n' | wc -l | tr -d ' ') generators for training data" >&2
 
