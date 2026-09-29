@@ -81,10 +81,14 @@ def main() -> None:
     scored = score_all(args.binary, args.model_dir, calibration, rows, args.out)
     wall = time.time() - t0
 
+    # The directory is called "model"; the name is in its manifest.
+    manifest = (args.model_dir / "model.toml").read_text() if (args.model_dir / "model.toml").exists() else ""
+    name = next((l.split('"')[1] for l in manifest.splitlines() if l.startswith("name =")), args.model_dir.name)
+
     preds = [{"id": r["id"].removeprefix("raidtest-"), "score": scored[r["id"]]}
              for r in rows if r["id"] in scored]
     (args.out / "predictions.json").write_text(
-        json.dumps({"note": NOTE, "model": args.model_dir.name, "predictions": preds}, indent=1)
+        json.dumps({"note": NOTE, "model": name, "predictions": preds}, indent=1)
     )
 
     values = [p["score"] for p in preds]
@@ -93,7 +97,7 @@ def main() -> None:
     lines = [
         "# RAID test split\n",
         NOTE + "\n",
-        f"Model {args.model_dir.name}. Scored {len(preds)} of {len(rows)} documents in "
+        f"Model {name}. Scored {len(preds)} of {len(rows)} documents in "
         f"{wall:.0f}s; {refused} came back with no verdict, which for this set means they "
         f"fall under the length floor. RAID keeps the labels, so there is no accuracy "
         f"here to report: the distribution below is the whole of what this run can say.\n",

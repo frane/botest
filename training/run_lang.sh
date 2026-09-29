@@ -13,8 +13,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 LANG_CODE="${1:?usage: run_lang.sh <lang> [mirrors] [polish]}"
-MIRRORS="${2:-3000}"
-POLISH="${3:-1800}"
+# Cut from 3000 and 1800 after the Spanish pilot: at those counts the round came to
+# about 9.40 USD a language, and fourteen of those would be 131, well past the ceiling.
+# These fit thirteen more languages into what is left.
+MIRRORS="${2:-2100}"
+POLISH="${3:-1250}"
 DRY="${DRY:-}"
 ROOT="runs/v1/lang/$LANG_CODE"
 PROBE="runs/v1/lang_probe.jsonl"
@@ -37,7 +40,7 @@ PY
 [ -f "$PROBE" ] || { echo "run lang_probe.py first: $PROBE is missing" >&2; exit 1; }
 # Stop before starting rather than after overspending. The figure is what this
 # language is expected to cost end to end, from the pilot's realised numbers.
-uv run budget.py check "$LANG_CODE" "${EXPECT_USD:-7}"
+uv run budget.py check "$LANG_CODE" "${EXPECT_USD:-6.6}"
 TRAIN_MODELS="$(models "$LANG_CODE" "$PROBE")"
 HELDOUT_MODELS="$(tr -d ' \n' < configs/hf_models_heldout.txt)"
 echo "== $LANG_CODE: $(echo "$TRAIN_MODELS" | tr ',' '\n' | wc -l | tr -d ' ') generators for training data" >&2
@@ -50,7 +53,10 @@ run() {
   if [ -n "$DRY" ]; then echo "+ $*" >&2; "$@" --dry-run; return; fi
   log="$(mktemp)"
   "$@" 2>&1 | tee "$log" >&2
-  usd="$(awk -F'[$ ]' '/^done:|^stopped at cap:/ {for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+$/) v = $i} END {print v}' "$log")"
+  # gen.py's own ledger file is cumulative for that output and survives a resume; the
+  # line it prints is the same number. budget.py keeps the newest per stage.
+  out_file="${*: -1}"   # the --out path is the last argument
+  usd="$(cat "$out_file.spend" 2>/dev/null || awk -F'[$ ]' '/^done:|^stopped at cap:/ {for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+$/) v = $i} END {print v}' "$log")"
   if [ -n "$usd" ]; then uv run budget.py add "$LANG_CODE" "$stage" "$usd"; fi
   rm -f "$log"
 }
@@ -88,11 +94,11 @@ uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
 # ceiling. 900 and 400 give enough documents to measure a per-language gate to about
 # a point and a half, for about 1.20.
 run heldout_mirror uv run python -m botest_training.gen --mode mirror --backend hf --models "$HELDOUT_MODELS" \
-  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 900 \
-  --max-usd 2 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 650 \
+  --max-usd 1.6 --workers 32 --out "$ROOT/heldout_gen/mirror.jsonl"
 run heldout_polish uv run python -m botest_training.gen --mode polish --backend hf --models "$HELDOUT_MODELS" \
-  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 400 \
-  --max-usd 1.5 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
+  --prompt-set heldout --input "$ROOT/heldout/test.jsonl" --lang "$LANG_CODE" --limit 300 \
+  --max-usd 1 --workers 32 --out "$ROOT/heldout_gen/polish.jsonl"
 uv run python -m botest_training.build "configs/lang/${LANG_CODE}_heldout.yaml"
 
 echo "== $LANG_CODE done: $ROOT/data and $ROOT/heldout" >&2
