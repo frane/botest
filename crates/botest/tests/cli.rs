@@ -69,7 +69,7 @@ fn a_language_without_a_calibration_gets_no_level() {
         .stdout
         .clone();
     let s = String::from_utf8(out).unwrap();
-    assert!(s.starts_with("Only English is supported in this version. No assessment."), "{s}");
+    assert!(s.starts_with("This version does not assess German. Supported: English."), "{s}");
     assert!(!s.to_lowercase().contains("clean"), "{s}");
 
     // JSON: level null, calibrated false, one reason.
@@ -87,7 +87,7 @@ fn a_language_without_a_calibration_gets_no_level() {
     assert!(v["doc"]["score"].is_null());
     assert_eq!(v["doc"]["assessable"], false);
     assert_eq!(v["calibration"]["calibrated"], false);
-    assert_eq!(v["doc"]["reason"], "Only English is supported in this version. No assessment.");
+    assert_eq!(v["doc"]["reason"], "This version does not assess German. Supported: English.");
     assert!(v["spans"].as_array().unwrap().is_empty());
 
     // The same holds for English when no calibration is loaded at all.

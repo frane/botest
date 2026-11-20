@@ -55,7 +55,7 @@ fn endpoints() {
     assert!(v["doc"]["score"].is_null());
     assert_eq!(v["doc"]["assessable"], false);
     assert_eq!(v["calibration"]["calibrated"], false);
-    assert_eq!(v["doc"]["reason"], "Only English is supported in this version. No assessment.");
+    assert_eq!(v["doc"]["reason"], "This version does not assess German. Supported: English.");
     assert!(v["spans"].as_array().unwrap().is_empty());
 
     let (s, v) = post(&base, "/gate", json!({ "text": SLOP, "max": 0.1, "lang": "en" }));
