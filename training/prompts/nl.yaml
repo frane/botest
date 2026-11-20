@@ -1,40 +1,63 @@
 heldout:
-  mirror: 'Werk het begin hieronder uit tot een afgeronde tekst van ongeveer {words} woorden, in hetzelfde register. Herhaal het begin niet.
+  mail: Stuur een e-mail over {topic}. Begin en eindig zoals je gewend bent. Ongeveer {words} woorden.
+  mirror: 'Werk het begin hieronder uit tot een afgeronde tekst van ongeveer {words} woorden, in hetzelfde
+    register. Herhaal het begin niet.
 
 
     Begin:
 
     {text}'
   polish:
-    heavy: 'Maak van dit fragment je eigen heldere versie van dezelfde inhoud. Geef alleen het fragment terug.
+    heavy: 'Maak van dit fragment je eigen heldere versie van dezelfde inhoud. Geef alleen het fragment
+      terug.
 
 
       {text}'
-    light: 'Corrigeer dit fragment: haal de fouten eruit, laat de stem ongemoeid. Geef alleen het fragment terug.
+    light: 'Corrigeer dit fragment: haal de fouten eruit, laat de stem ongemoeid. Geef alleen het fragment
+      terug.
 
 
       {text}'
-    medium: 'Bewerk dit fragment zodat het vlotter leest, met dezelfde inhoud. Geef alleen het fragment terug.
+    medium: 'Bewerk dit fragment zodat het vlotter leest, met dezelfde inhoud. Geef alleen het fragment
+      terug.
 
 
       {text}'
+  social: Plaats iets op sociale media over {topic}. Schrijf het zoals jij dat zou doen. Ongeveer {words}
+    woorden.
+  styles: &id001
+    enquiry: 'Stel vooral vragen: over prijzen, termijnen, mogelijkheden en details. Meer vragen dan mededelingen.'
+    formal: Schrijf formeel en zakelijk, in ambtelijke stijl.
+    nonnative: De lezer spreekt Nederlands als tweede taal. Schrijf eenvoudig en helder, zonder uitdrukkingen.
+    simple: 'Schrijf in eenvoudige taal: korte zinnen, alledaagse woorden, geen vakjargon.'
+    structured: Geef het tekst structuur met kopjes of een opsomming in plaats van lopende tekst.
+    terse: Houd het zo kort mogelijk. Geen inleiding, geen beleefdheidsfrases.
+    warm: Schrijf persoonlijk en informeel, in de ik-vorm, alsof je iemand schrijft die je kent.
 train:
-  mirror: 'Schrijf een tekst van ongeveer {words} woorden over hetzelfde onderwerp als het fragment hieronder en in hetzelfde genre. Schrijf een eigen tekst; kopieer of vat het fragment niet samen.
+  mail: 'Schrijf een e-mail: {topic}. Met aanhef en afsluiting. Ongeveer {words} woorden.'
+  mirror: 'Schrijf een tekst van ongeveer {words} woorden over hetzelfde onderwerp als het fragment hieronder
+    en in hetzelfde genre. Schrijf een eigen tekst; kopieer of vat het fragment niet samen.
 
 
     Fragment:
 
     {text}'
   polish:
-    heavy: 'Herschrijf deze alinea in helder, hedendaags proza voor lezers van nu. Behoud de betekenis en de taal. Geef alleen de alinea terug.
+    heavy: 'Herschrijf deze alinea in helder, hedendaags proza voor lezers van nu. Behoud de betekenis
+      en de taal. Geef alleen de alinea terug.
 
 
       {text}'
-    light: 'Verbeter de fouten in deze alinea en maak de formulering waar nodig soepeler. Behoud de betekenis en de taal. Geef alleen de alinea terug.
+    light: 'Verbeter de fouten in deze alinea en maak de formulering waar nodig soepeler. Behoud de betekenis
+      en de taal. Geef alleen de alinea terug.
 
 
       {text}'
-    medium: 'Werk deze alinea bij zodat ze helderder en vloeiender leest. Behoud de betekenis en de taal. Geef alleen de alinea terug.
+    medium: 'Werk deze alinea bij zodat ze helderder en vloeiender leest. Behoud de betekenis en de taal.
+      Geef alleen de alinea terug.
 
 
       {text}'
+  social: Schrijf een kort bericht op sociale media over {topic}. Eerste persoon, je eigen stem. Ongeveer
+    {words} woorden.
+  styles: *id001

@@ -1,5 +1,8 @@
 heldout:
-  mirror: 'Poursuis le début ci-dessous jusqu''à en faire un texte achevé d''environ {words} mots, dans le même registre. Ne répète pas le début.
+  mail: Envoie un e-mail à propos de {topic}. Ouvre-le et termine-le comme d'habitude. Environ {words}
+    mots.
+  mirror: 'Poursuis le début ci-dessous jusqu''à en faire un texte achevé d''environ {words} mots, dans
+    le même registre. Ne répète pas le début.
 
 
     Début :
@@ -14,27 +17,49 @@ heldout:
 
 
       {text}'
-    medium: 'Modifie ce passage pour qu''il se lise plus facilement, en gardant son contenu. Ne renvoie que le passage.
+    medium: 'Modifie ce passage pour qu''il se lise plus facilement, en gardant son contenu. Ne renvoie
+      que le passage.
 
 
       {text}'
+  social: Publie quelque chose sur les réseaux sociaux à propos de {topic}. Écris-le comme tu le ferais.
+    Environ {words} mots.
+  styles: &id001
+    enquiry: 'Pose surtout des questions : sur les prix, les délais, les options et les détails. Plus
+      de questions que d''affirmations.'
+    formal: Écris dans un registre formel et impersonnel, de type administratif.
+    nonnative: Le lecteur parle le français comme langue étrangère. Écris simplement et clairement, sans
+      expressions idiomatiques.
+    simple: 'Écris en langage simple : phrases courtes, mots courants, aucun jargon.'
+    structured: Structure le texte avec des titres ou une liste plutôt qu'en texte suivi.
+    terse: Sois aussi bref que possible. Pas d'introduction, pas de formules de politesse.
+    warm: Écris à la première personne, de façon chaleureuse et familière, comme à quelqu'un que tu connais.
 train:
-  mirror: 'Écris un texte d''environ {words} mots sur le même sujet que le passage ci-dessous et dans le même genre. Écris ton propre texte ; ne copie pas et ne résume pas le passage.
+  mail: 'Rédige un e-mail : {topic}. Avec une formule d''appel et une formule de politesse. Environ {words}
+    mots.'
+  mirror: 'Écris un texte d''environ {words} mots sur le même sujet que le passage ci-dessous et dans
+    le même genre. Écris ton propre texte ; ne copie pas et ne résume pas le passage.
 
 
     Passage :
 
     {text}'
   polish:
-    heavy: 'Réécris ce paragraphe dans une prose claire et actuelle pour les lecteurs d''aujourd''hui. Garde le sens et la langue. Ne renvoie que le paragraphe.
+    heavy: 'Réécris ce paragraphe dans une prose claire et actuelle pour les lecteurs d''aujourd''hui.
+      Garde le sens et la langue. Ne renvoie que le paragraphe.
 
 
       {text}'
-    light: 'Corrige les erreurs de ce paragraphe et lisse la formulation là où c''est nécessaire. Garde le sens et la langue. Ne renvoie que le paragraphe.
+    light: 'Corrige les erreurs de ce paragraphe et lisse la formulation là où c''est nécessaire. Garde
+      le sens et la langue. Ne renvoie que le paragraphe.
 
 
       {text}'
-    medium: 'Retravaille ce paragraphe pour gagner en clarté et en fluidité. Garde le sens et la langue. Ne renvoie que le paragraphe.
+    medium: 'Retravaille ce paragraphe pour gagner en clarté et en fluidité. Garde le sens et la langue.
+      Ne renvoie que le paragraphe.
 
 
       {text}'
+  social: Rédige un court post sur les réseaux sociaux à propos de {topic}. À la première personne, avec
+    ta voix. Environ {words} mots.
+  styles: *id001

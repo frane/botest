@@ -1,5 +1,11 @@
 heldout:
-  mirror: 'Führe den folgenden Anfang zu einem fertigen Text von etwa {words} Wörtern aus, im selben Register. Wiederhole den Anfang nicht.
+  chat: 'Jemand schreibt dir Folgendes. Antworte auf Deutsch in etwa {words} Wörtern.
+
+
+    {question}'
+  mail: Verschicke eine E-Mail zu {topic}. Beginne und beende sie wie üblich. Etwa {words} Wörter.
+  mirror: 'Führe den folgenden Anfang zu einem fertigen Text von etwa {words} Wörtern aus, im selben Register.
+    Wiederhole den Anfang nicht.
 
 
     Anfang:
@@ -10,31 +16,56 @@ heldout:
 
 
       {text}'
-    light: 'Lektoriere diesen Text: korrigiere Fehler, lass die Stimme unangetastet. Gib nur den Text zurück.
+    light: 'Lektoriere diesen Text: korrigiere Fehler, lass die Stimme unangetastet. Gib nur den Text
+      zurück.
 
 
       {text}'
-    medium: 'Überarbeite diesen Text, damit er flüssiger liest, mit gleichem Inhalt. Gib nur den Text zurück.
+    medium: 'Überarbeite diesen Text, damit er flüssiger liest, mit gleichem Inhalt. Gib nur den Text
+      zurück.
 
 
       {text}'
+  social: Poste etwas in den sozialen Medien über {topic}. Schreib es so, wie du es würdest. Etwa {words}
+    Wörter.
+  styles: &id001
+    enquiry: 'Stelle überwiegend Fragen: nach Preisen, Terminen, Möglichkeiten und Details. Mehr Fragen
+      als Aussagen.'
+    formal: Schreibe förmlich und sachlich, in behördlichem Ton.
+    nonnative: Der Leser spricht Deutsch als Fremdsprache. Schreibe einfach und klar, ohne Redewendungen.
+    simple: 'Schreibe in einfacher Sprache: kurze Sätze, alltägliche Wörter, keine Fachbegriffe.'
+    structured: Gliedere den Text mit Überschriften oder einer Aufzählung statt in Fließtext.
+    terse: Fasse dich so kurz wie möglich. Keine Einleitung, keine Höflichkeitsfloskeln.
+    warm: Schreibe persönlich und locker, in der Ich-Form, als würdest du jemandem schreiben, den du kennst.
 train:
-  mirror: 'Schreibe einen Text von etwa {words} Wörtern zum selben Thema wie der folgende Abschnitt und in derselben Textsorte. Schreibe einen eigenen Text; kopiere oder fasse den Abschnitt nicht zusammen.
+  chat: '{question}
+
+
+    Antworte auf Deutsch, etwa {words} Wörter.'
+  mail: 'Schreibe eine E-Mail: {topic}. Mit Anrede und Grußformel. Etwa {words} Wörter.'
+  mirror: 'Schreibe einen Text von etwa {words} Wörtern zum selben Thema wie der folgende Abschnitt und
+    in derselben Textsorte. Schreibe einen eigenen Text; kopiere oder fasse den Abschnitt nicht zusammen.
 
 
     Abschnitt:
 
     {text}'
   polish:
-    heavy: 'Schreibe diesen Absatz in klarer, moderner Prosa für heutige Leser neu. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+    heavy: 'Schreibe diesen Absatz in klarer, moderner Prosa für heutige Leser neu. Behalte Inhalt und
+      Sprache bei. Gib nur den Absatz zurück.
 
 
       {text}'
-    light: 'Bitte korrigiere Fehler in diesem Absatz und glätte die Formulierung, wo nötig. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+    light: 'Bitte korrigiere Fehler in diesem Absatz und glätte die Formulierung, wo nötig. Behalte Inhalt
+      und Sprache bei. Gib nur den Absatz zurück.
 
 
       {text}'
-    medium: 'Bitte überarbeite diesen Absatz, damit er klarer und flüssiger wird. Behalte Inhalt und Sprache bei. Gib nur den Absatz zurück.
+    medium: 'Bitte überarbeite diesen Absatz, damit er klarer und flüssiger wird. Behalte Inhalt und Sprache
+      bei. Gib nur den Absatz zurück.
 
 
       {text}'
+  social: Schreibe einen kurzen Social-Media-Beitrag über {topic}. Erste Person, deine eigene Stimme.
+    Etwa {words} Wörter.
+  styles: *id001

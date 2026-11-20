@@ -937,6 +937,99 @@ def stackexchange_train(limit: int, seed: int) -> Iterator[dict]:
             return
 
 
+#: Subreddits whose language is the one named, for the casual register. They are picked
+#: by community rather than by a language detector so a thread stays in one language, and
+#: `looks_like` still checks each row. English draws from general-interest subreddits
+#: rather than a national one.
+CASUAL_SUBREDDITS = {
+    "en": {"AskReddit", "explainlikeimfive", "todayilearned", "casualconversation", "relationships"},
+    "de": {"de", "german", "Austria", "Switzerland", "FragReddit"},
+    "fr": {"france", "rance", "AskFrance", "QuebecLibre"},
+    "es": {"espanol", "es", "mexico", "argentina", "chile", "spain"},
+    "pt": {"portugal", "brasil", "desabafos", "brasilivre"},
+    "it": {"italy", "ItalyInformatica", "oknotizie"},
+    "nl": {"thenetherlands", "Netherlands", "belgium", "nederlands"},
+    "pl": {"Polska", "polish", "Polska_Wpz"},
+    "tr": {"Turkey", "KGBTR", "turkish"},
+    # Thin by construction: r/indonesia barely existed in 2012-2016, and a scan that
+    # yields 3,000 comments in German returns under 60 in seven minutes here. Indonesian
+    # keeps roughly 900 and its casual numbers carry a wider interval than the rest; the
+    # era, not the loader, is the limit.
+    "id": {"indonesia", "indonesian"},
+}
+#: Monthly files to draw from. Pushshift ships one parquet per month and every one of
+#: these predates 2022 by construction, which is what makes the set usable as human
+#: ground truth rather than only as training material.
+#: This mirror ships 2012-01 to 2016-02, so every row predates 2022 by a wide margin.
+CASUAL_MONTHS = ("2013-06", "2014-03", "2014-10", "2015-05", "2015-11", "2016-02")
+
+
+def reddit_casual(limit: int, seed: int, lang: str) -> Iterator[dict]:
+    """Reddit comments in `lang`, from the language's own subreddits, before 2022.
+
+    The casual register: short, lowercase, run-on, unedited writing. Every other human
+    source this project holds is a published document - encyclopaedia, news, legal,
+    literary, forum answers - and a detector measured only on those says nothing about
+    the register most people actually paste into it.
+
+    Dating is per row (`created_utc`) and per file (Pushshift ships one parquet a month),
+    so both hold. The dataset card carries no licence field; Frane ruled on 2026-10-06
+    that a missing card field is not on its own a reason to reject a source, and the
+    decision is recorded in LANGUAGES.md.
+    """
+    import datetime as _dt
+
+    subs = {x.lower() for x in CASUAL_SUBREDDITS.get(lang, set())}
+    if not subs:
+        return
+    rng = random.Random(seed + 909)
+    months = list(CASUAL_MONTHS)
+    rng.shuffle(months)
+    n = 0
+    for month in months:
+        # Straight from the main branch: this set already ships parquet, one file a
+        # month, so it needs neither the convert branch nor a loading script.
+        try:
+            from datasets import load_dataset
+
+            ds = load_dataset(
+                "fddemarco/pushshift-reddit-comments",
+                data_files={"train": f"data/RC_{month}.parquet"},
+                split="train",
+                streaming=True,
+            ).shuffle(seed=seed, buffer_size=50_000)
+        except Exception:
+            continue
+        for r in ds:
+            if str(r.get("subreddit", "")).lower() not in subs:
+                continue
+            body = _clean(r.get("body") or "")
+            if body in ("[deleted]", "[removed]") or not _ok(body, 25, 300):
+                continue
+            if not looks_like(lang, body):
+                continue
+            try:
+                when = _dt.datetime.utcfromtimestamp(int(r["created_utc"])).strftime("%Y-%m-%d")
+            except Exception:
+                when = month
+            if when >= "2022-01-01":
+                continue
+            yield {
+                "id": f"rc-{lang}-{r['id']}",
+                "group": f"rc-{lang}-{r['link_id']}",   # one thread stays together
+                "lang": lang,
+                "label": "human",
+                "domain": "casual",
+                "source": f"pushshift/r/{r['subreddit']} {when[:7]}",
+                "model": "",
+                "dated": when,
+                "text": body,
+            }
+            n += 1
+            if n >= limit:
+                return
+
+
 def reddit_tldr(limit: int, seed: int) -> Iterator[dict]:
     """Reddit posts from the Webis-TLDR-17 corpus (webis/tldr-17, CC-BY-4.0), crawled
     from submissions up to 2016. Conversational human prose, pre-2022 by construction."""
@@ -1119,6 +1212,15 @@ SOURCES: dict[str, Source] = {
         "stackexchange_train", "CC-BY-SA", "posts created before 2022, sites outside the frozen held-out set", stackexchange_train
     ),
     "reddit_tldr": Source("reddit_tldr", "CC-BY-4.0", "Reddit submissions up to 2016 (Webis-TLDR-17)", reddit_tldr),
+    **{
+        f"casual_{l}": Source(
+            f"casual_{l}",
+            "none declared on the card; see LANGUAGES.md",
+            f"Reddit comments in {l} from that language's own subreddits, 2012-2016",
+            (lambda limit, seed, _l=l: reddit_casual(limit, seed, _l)),
+        )
+        for l in CASUAL_SUBREDDITS
+    },
     "ubuntu_dialogue": Source("ubuntu_dialogue", "see dataset card", "IRC logs 2004 to 2015", ubuntu_dialogue),
     "arxiv_2021": Source("arxiv_2021", "arXiv terms", "submissions up to 2021", arxiv_2021),
     "stackexchange_pre2022": Source("stackexchange_pre2022", "CC-BY-SA", "posts created before 2022", stackexchange_pre2022),

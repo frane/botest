@@ -1,5 +1,7 @@
 heldout:
-  mirror: 'Continua o início abaixo até formar um texto acabado de cerca de {words} palavras, no mesmo registo. Não repitas o início.
+  mail: Envia um email sobre {topic}. Abre e fecha como farias normalmente. Cerca de {words} palavras.
+  mirror: 'Continua o início abaixo até formar um texto acabado de cerca de {words} palavras, no mesmo
+    registo. Não repitas o início.
 
 
     Início:
@@ -14,27 +16,47 @@ heldout:
 
 
       {text}'
-    medium: 'Edita este trecho para que se leia com mais fluidez, mantendo o conteúdo. Devolve apenas o trecho.
+    medium: 'Edita este trecho para que se leia com mais fluidez, mantendo o conteúdo. Devolve apenas
+      o trecho.
 
 
       {text}'
+  social: Publica algo nas redes sociais sobre {topic}. Escreve como escreverias. Cerca de {words} palavras.
+  styles: &id001
+    enquiry: 'Faz sobretudo perguntas: sobre preços, prazos, opções e pormenores. Mais perguntas do que
+      afirmações.'
+    formal: Escreve em registo formal e impessoal, de tipo institucional.
+    nonnative: Quem lê tem o português como segunda língua. Escreve de forma simples e clara, sem expressões
+      idiomáticas.
+    simple: 'Escreve em linguagem simples: frases curtas, palavras do dia a dia, sem termos técnicos.'
+    structured: Organiza o texto com títulos ou uma lista em vez de texto corrido.
+    terse: Sê o mais breve possível. Sem introdução, sem fórmulas de cortesia.
+    warm: Escreve na primeira pessoa, de forma próxima e informal, como a alguém que conheces.
 train:
-  mirror: 'Escreve um texto de cerca de {words} palavras sobre o mesmo assunto do trecho abaixo e do mesmo género. Escreve um texto teu; não copies nem resumas o trecho.
+  mail: 'Escreve um email: {topic}. Com saudação e despedida. Cerca de {words} palavras.'
+  mirror: 'Escreve um texto de cerca de {words} palavras sobre o mesmo assunto do trecho abaixo e do mesmo
+    género. Escreve um texto teu; não copies nem resumas o trecho.
 
 
     Trecho:
 
     {text}'
   polish:
-    heavy: 'Reescreve este parágrafo em prosa clara e atual para os leitores de hoje. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+    heavy: 'Reescreve este parágrafo em prosa clara e atual para os leitores de hoje. Mantém o sentido
+      e a língua. Devolve apenas o parágrafo.
 
 
       {text}'
-    light: 'Por favor, corrige os erros deste parágrafo e suaviza a redação onde for preciso. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+    light: 'Por favor, corrige os erros deste parágrafo e suaviza a redação onde for preciso. Mantém o
+      sentido e a língua. Devolve apenas o parágrafo.
 
 
       {text}'
-    medium: 'Por favor, aprimora este parágrafo para ganhar clareza e fluidez. Mantém o sentido e a língua. Devolve apenas o parágrafo.
+    medium: 'Por favor, aprimora este parágrafo para ganhar clareza e fluidez. Mantém o sentido e a língua.
+      Devolve apenas o parágrafo.
 
 
       {text}'
+  social: Escreve uma publicação curta nas redes sociais sobre {topic}. Na primeira pessoa, com a tua
+    voz. Cerca de {words} palavras.
+  styles: *id001

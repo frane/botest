@@ -1,5 +1,7 @@
 heldout:
-  mirror: 'Prosegui l''inizio qui sotto fino a farne un testo compiuto di circa {words} parole, nello stesso registro. Non ripetere l''inizio.
+  mail: Invia un'email riguardo a {topic}. Aprila e chiudila come faresti di solito. Circa {words} parole.
+  mirror: 'Prosegui l''inizio qui sotto fino a farne un testo compiuto di circa {words} parole, nello
+    stesso registro. Non ripetere l''inizio.
 
 
     Inizio:
@@ -14,27 +16,47 @@ heldout:
 
 
       {text}'
-    medium: 'Modifica questo brano perché si legga più agevolmente, mantenendone il contenuto. Restituisci solo il brano.
+    medium: 'Modifica questo brano perché si legga più agevolmente, mantenendone il contenuto. Restituisci
+      solo il brano.
 
 
       {text}'
+  social: Pubblica qualcosa sui social riguardo a {topic}. Scrivilo come lo scriveresti tu. Circa {words}
+    parole.
+  styles: &id001
+    enquiry: 'Fai soprattutto domande: su prezzi, tempi, opzioni e dettagli. Più domande che affermazioni.'
+    formal: Scrivi in registro formale e impersonale, di tipo istituzionale.
+    nonnative: Chi legge parla l'italiano come seconda lingua. Scrivi in modo semplice e chiaro, senza
+      modi di dire.
+    simple: 'Scrivi in un linguaggio semplice: frasi brevi, parole di uso quotidiano, nessun tecnicismo.'
+    structured: Organizza il testo con titoli o un elenco invece che in forma discorsiva.
+    terse: Sii il più breve possibile. Nessuna premessa, nessuna formula di cortesia.
+    warm: Scrivi in prima persona, in tono personale e informale, come a qualcuno che conosci.
 train:
-  mirror: 'Scrivi un testo di circa {words} parole sullo stesso argomento del brano qui sotto e dello stesso genere. Scrivi un testo tuo; non copiare né riassumere il brano.
+  mail: 'Scrivi un''email: {topic}. Con saluto iniziale e finale. Circa {words} parole.'
+  mirror: 'Scrivi un testo di circa {words} parole sullo stesso argomento del brano qui sotto e dello
+    stesso genere. Scrivi un testo tuo; non copiare né riassumere il brano.
 
 
     Brano:
 
     {text}'
   polish:
-    heavy: 'Riscrivi questo paragrafo in una prosa chiara e attuale per i lettori di oggi. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+    heavy: 'Riscrivi questo paragrafo in una prosa chiara e attuale per i lettori di oggi. Mantieni il
+      significato e la lingua. Restituisci solo il paragrafo.
 
 
       {text}'
-    light: 'Correggi gli errori di questo paragrafo e sistema la formulazione dove serve. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+    light: 'Correggi gli errori di questo paragrafo e sistema la formulazione dove serve. Mantieni il
+      significato e la lingua. Restituisci solo il paragrafo.
 
 
       {text}'
-    medium: 'Rifinisci questo paragrafo perché risulti più chiaro e scorrevole. Mantieni il significato e la lingua. Restituisci solo il paragrafo.
+    medium: 'Rifinisci questo paragrafo perché risulti più chiaro e scorrevole. Mantieni il significato
+      e la lingua. Restituisci solo il paragrafo.
 
 
       {text}'
+  social: Scrivi un breve post sui social su {topic}. In prima persona, con la tua voce. Circa {words}
+    parole.
+  styles: *id001

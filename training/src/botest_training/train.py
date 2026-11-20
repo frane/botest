@@ -274,6 +274,10 @@ def main() -> None:
     ap.add_argument("--pairwise", type=float, default=0.0,
                     help="weight of the optional within-batch document ranking loss (0: off)")
     ap.add_argument("--log-every", type=int, default=20)
+    # A wall-clock stop that still saves. The checkpoint is written only after the loop,
+    # so a job killed by its timeout loses every step; this ends the loop early instead,
+    # leaving the rest of the job's time for calibration and export.
+    ap.add_argument("--max-hours", type=float, default=0.0, help="stop training after this many hours and save (0: off)")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -354,6 +358,9 @@ def main() -> None:
                 log.write(json.dumps(rec) + "\n")
                 log.flush()
                 print(rec, flush=True)
+            if args.max_hours and time.time() - t0 > args.max_hours * 3600:
+                print(f"time budget of {args.max_hours}h reached at step {step} of {total}; saving", flush=True)
+                total = step
             if step >= total:
                 break
     model.save_pretrained(out)

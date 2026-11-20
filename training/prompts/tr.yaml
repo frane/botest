@@ -1,5 +1,7 @@
 heldout:
-  mirror: 'Aşağıdaki başlangıcı, aynı üslupta yaklaşık {words} kelimelik bitmiş bir metne tamamla. Başlangıcı tekrarlama.
+  mail: '{topic} hakkında bir e-posta gönder. Her zamanki gibi başla ve bitir. Yaklaşık {words} kelime.'
+  mirror: 'Aşağıdaki başlangıcı, aynı üslupta yaklaşık {words} kelimelik bitmiş bir metne tamamla. Başlangıcı
+    tekrarlama.
 
 
     Başlangıç:
@@ -18,23 +20,42 @@ heldout:
 
 
       {text}'
+  social: '{topic} hakkında sosyal medyada bir şeyler paylaş. Kendi yazacağın gibi yaz. Yaklaşık {words}
+    kelime.'
+  styles: &id001
+    enquiry: 'Ağırlıklı olarak soru sor: fiyatlar, tarihler, seçenekler ve ayrıntılar hakkında. Cümlelerin
+      çoğu soru olsun.'
+    formal: Resmî ve kişisel olmayan bir dille, kurumsal üslupla yaz.
+    nonnative: Okuyan kişi Türkçeyi sonradan öğrenmiş. Basit ve açık yaz, deyim kullanma.
+    simple: 'Sade bir dille yaz: kısa cümleler, günlük kelimeler, teknik terim yok.'
+    structured: Düz metin yerine başlıklar veya maddeler hâlinde düzenle.
+    terse: Olabildiğince kısa yaz. Giriş cümlesi ve nezaket kalıpları olmasın.
+    warm: Birinci tekil şahısla, samimi ve resmî olmayan bir dille, tanıdığın birine yazar gibi yaz.
 train:
-  mirror: 'Aşağıdaki parçayla aynı konuda ve aynı türde, yaklaşık {words} kelimelik bir metin yaz. Kendi metnini yaz; parçayı kopyalama ya da özetleme.
+  mail: 'Bir e-posta yaz: {topic}. Selamlama ve kapanış ile. Yaklaşık {words} kelime.'
+  mirror: 'Aşağıdaki parçayla aynı konuda ve aynı türde, yaklaşık {words} kelimelik bir metin yaz. Kendi
+    metnini yaz; parçayı kopyalama ya da özetleme.
 
 
     Parça:
 
     {text}'
   polish:
-    heavy: 'Bu paragrafı bugünün okuru için açık, çağdaş bir düzyazıyla yeniden yaz. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+    heavy: 'Bu paragrafı bugünün okuru için açık, çağdaş bir düzyazıyla yeniden yaz. Anlamı ve dili koru.
+      Yalnızca paragrafı döndür.
 
 
       {text}'
-    light: 'Bu paragraftaki hataları düzelt ve gerekli yerlerde anlatımı yumuşat. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+    light: 'Bu paragraftaki hataları düzelt ve gerekli yerlerde anlatımı yumuşat. Anlamı ve dili koru.
+      Yalnızca paragrafı döndür.
 
 
       {text}'
-    medium: 'Bu paragrafı daha anlaşılır ve akıcı olacak biçimde düzenle. Anlamı ve dili koru. Yalnızca paragrafı döndür.
+    medium: 'Bu paragrafı daha anlaşılır ve akıcı olacak biçimde düzenle. Anlamı ve dili koru. Yalnızca
+      paragrafı döndür.
 
 
       {text}'
+  social: '{topic} hakkında kısa bir sosyal medya gönderisi yaz. Birinci şahıs, kendi sesinle. Yaklaşık
+    {words} kelime.'
+  styles: *id001

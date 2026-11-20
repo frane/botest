@@ -70,11 +70,23 @@ run() {
 uv run python -m botest_training.build "configs/lang/$LANG_CODE.yaml"
 
 # 2. Generated mirrors and polished pairs from the models that can write the language.
+#
+#    The sources are the training AND validation human rows, not training alone. Mirrors
+#    inherit their source document's `group`, and the split is a hash of that group, so
+#    generating only from `train.jsonl` guaranteed that every generated row hashed back
+#    to training and the validation split came out 100% human. `calibrate.py` fits the
+#    thresholds on validation by choosing the operating point that catches the most
+#    generated text within the false-positive budget - with no generated text to catch it
+#    had nothing to spend the budget on, and settled on thresholds that flagged 0.0-1.4%
+#    of human validation documents against a 5% bar. That cost 3-21 points of recall per
+#    language on the frozen sets, and it was invisible because the calibration report
+#    only prints the human side.
+cat "$ROOT/data/train.jsonl" "$ROOT/data/val.jsonl" > "$ROOT/data/_gen_sources.jsonl"
 run mirror uv run python -m botest_training.gen --mode mirror --backend hf --models "$TRAIN_MODELS" \
-  --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$MIRRORS" --max-usd "$CAP_MIRROR" \
+  --input "$ROOT/data/_gen_sources.jsonl" --lang "$LANG_CODE" --limit "$MIRRORS" --max-usd "$CAP_MIRROR" \
   --workers 32 --out "$ROOT/gen/mirror.jsonl"
 run polish uv run python -m botest_training.gen --mode polish --backend hf --models "$TRAIN_MODELS" \
-  --input "$ROOT/data/train.jsonl" --lang "$LANG_CODE" --limit "$POLISH" --max-usd "$CAP_POLISH" \
+  --input "$ROOT/data/_gen_sources.jsonl" --lang "$LANG_CODE" --limit "$POLISH" --max-usd "$CAP_POLISH" \
   --workers 32 --out "$ROOT/gen/polish.jsonl"
 
 [ -n "$DRY" ] && exit 0

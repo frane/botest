@@ -1,5 +1,7 @@
 heldout:
-  mirror: 'Continúa el comienzo siguiente hasta convertirlo en un texto acabado de unas {words} palabras, en el mismo registro. No repitas el comienzo.
+  mail: Envía un correo sobre {topic}. Ábrelo y ciérralo como lo harías normalmente. Unas {words} palabras.
+  mirror: 'Continúa el comienzo siguiente hasta convertirlo en un texto acabado de unas {words} palabras,
+    en el mismo registro. No repitas el comienzo.
 
 
     Comienzo:
@@ -14,27 +16,46 @@ heldout:
 
 
       {text}'
-    medium: 'Edita este fragmento para que se lea con más fluidez, manteniendo su contenido. Devuelve solo el fragmento.
+    medium: 'Edita este fragmento para que se lea con más fluidez, manteniendo su contenido. Devuelve
+      solo el fragmento.
 
 
       {text}'
+  social: Publica algo en redes sociales sobre {topic}. Escríbelo como lo harías tú. Unas {words} palabras.
+  styles: &id001
+    enquiry: 'Haz sobre todo preguntas: por precios, plazos, opciones y detalles. Más preguntas que afirmaciones.'
+    formal: Escribe en registro formal e impersonal, de tipo institucional.
+    nonnative: Quien lee tiene el español como segunda lengua. Escribe de forma sencilla y clara, sin
+      modismos.
+    simple: 'Escribe en lenguaje sencillo: frases cortas, palabras cotidianas, sin tecnicismos.'
+    structured: Organiza el texto con títulos o una lista en vez de párrafos corridos.
+    terse: Sé lo más breve posible. Sin preámbulos ni fórmulas de cortesía.
+    warm: Escribe en primera persona, de forma cercana e informal, como a alguien que conoces.
 train:
-  mirror: 'Escribe un texto de unas {words} palabras sobre el mismo tema que el fragmento siguiente y del mismo género. Escribe tu propio texto; no copies ni resumas el fragmento.
+  mail: 'Escribe un correo: {topic}. Con saludo y despedida. Unas {words} palabras.'
+  mirror: 'Escribe un texto de unas {words} palabras sobre el mismo tema que el fragmento siguiente y
+    del mismo género. Escribe tu propio texto; no copies ni resumas el fragmento.
 
 
     Fragmento:
 
     {text}'
   polish:
-    heavy: 'Reescribe este párrafo en una prosa clara y actual para los lectores de hoy. Conserva el significado y el idioma. Devuelve solo el párrafo.
+    heavy: 'Reescribe este párrafo en una prosa clara y actual para los lectores de hoy. Conserva el significado
+      y el idioma. Devuelve solo el párrafo.
 
 
       {text}'
-    light: 'Por favor, corrige los errores de este párrafo y suaviza la redacción donde haga falta. Conserva el significado y el idioma. Devuelve solo el párrafo.
+    light: 'Por favor, corrige los errores de este párrafo y suaviza la redacción donde haga falta. Conserva
+      el significado y el idioma. Devuelve solo el párrafo.
 
 
       {text}'
-    medium: 'Por favor, pule este párrafo para que gane claridad y fluidez. Conserva el significado y el idioma. Devuelve solo el párrafo.
+    medium: 'Por favor, pule este párrafo para que gane claridad y fluidez. Conserva el significado y
+      el idioma. Devuelve solo el párrafo.
 
 
       {text}'
+  social: Escribe una publicación breve en redes sociales sobre {topic}. En primera persona, con tu propia
+    voz. Unas {words} palabras.
+  styles: *id001

@@ -81,15 +81,57 @@ def fit_temperature(z: np.ndarray, t: np.ndarray) -> float:
     return best[1]
 
 
-def fit_thresholds(scores: np.ndarray, levels: np.ndarray) -> tuple[float, float, float]:
+def fit_thresholds(
+    scores: np.ndarray,
+    levels: np.ndarray,
+    human_docs: np.ndarray | None = None,
+    budget: float = 0.05,
+    gen_docs: np.ndarray | None = None,
+) -> tuple[float, float, float]:
+    """Thresholds that keep human text under the false-positive budget, then fit levels.
+
+    This used to maximise level accuracy alone. Nothing in the pipeline knew that the
+    product promises at most 5% of human documents flagged at moderate or heavy, so
+    nothing was trying to hold it: round 9 scored 0.988 document AUROC in English and
+    flagged 6% of human technical prose, failing on the one bar that protects a writer.
+
+    `human_docs` is the document score of each human document in the VALIDATION split,
+    never the held-out set. Choosing an operating point against the set the gate is
+    measured on would be fitting to the test, which is what the pre-registration forbids;
+    choosing it against validation is what calibration is for.
+
+    Among the triples that hold the budget, the one that CATCHES MOST GENERATED
+    DOCUMENTS wins, with sentence-level accuracy as the tie-break. It used to be the
+    other way around - sentence accuracy decided, and the budget was only a filter - and
+    because the budget is easy to hold, sentence accuracy decided alone. It chose
+    thresholds far above the bar: round 11 shipped German at moderate 0.900 and flagged
+    0.42% of human documents against a 5% budget, paying for that unasked-for headroom
+    with 17 points of document recall (69.3% of Claude German caught, against 86.0% at
+    the threshold the bar actually allows). Polish and Portuguese each gave away about
+    19 points the same way. Sentence marking is a weak feature at 0.610 AUROC on
+    co-written text; the document verdict is the product, so the document verdict picks
+    the operating point. With no generated documents to measure, the old behaviour
+    stands, because then there is nothing better to optimise.
+    """
     grid = np.linspace(0.05, 0.95, 37)
-    best = (-1.0, (0.15, 0.35, 0.6))
+    best = ((-1.0, -1.0), (0.15, 0.35, 0.6))
+    fallback = (2.0, (0.15, 0.35, 0.6))
     for a, b, c in itertools.combinations(grid, 3):
         pred = (scores >= a).astype(int) + (scores >= b) + (scores >= c)
         acc = np.mean(np.abs(pred - levels) == 0) + 0.5 * np.mean(np.abs(pred - levels) == 1)
-        if acc > best[0]:
-            best = (acc, (float(a), float(b), float(c)))
-    return best[1]
+        # `moderate` is the one that decides a false positive: the domain table counts a
+        # human document flagged when it reaches moderate or heavy.
+        flagged = float(np.mean(human_docs >= b)) if human_docs is not None and len(human_docs) else 0.0
+        if flagged < fallback[0]:
+            fallback = (flagged, (float(a), float(b), float(c)))
+        if flagged > budget:
+            continue
+        # Recall first, sentence accuracy only to break a tie between equal recalls.
+        caught = float(np.mean(gen_docs >= b)) if gen_docs is not None and len(gen_docs) else 0.0
+        key = (caught, acc)
+        if key > best[0]:
+            best = (key, (float(a), float(b), float(c)))
+    return best[1] if best[0] != (-1.0, -1.0) else fallback[1]
 
 
 def main() -> None:
@@ -101,6 +143,8 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--limit", type=int, default=4000, help="validation documents in total, split evenly per language")
     ap.add_argument("--langs", default=None, help="comma-separated languages to fit; others fall back to default and report calibrated: false")
+    ap.add_argument("--max-human-flagged", type=float, default=0.05,
+                    help="share of human validation documents that may reach moderate; the product's own bar")
     ap.add_argument("--features-in-score", action="store_true", help="fuse rule hits into scores (off: rules explain spans only)")
     args = ap.parse_args()
 
@@ -119,7 +163,8 @@ def main() -> None:
     recs = collect(args.ckpt, rows, args.max_len)
     langs = {}
     report = [f"# Calibration {args.version}", "", f"Fitted on {len(recs)} validation documents.", "",
-              "| lang | tokens | T | thresholds | sentence ECE | sentences |", "|---|---|---|---|---|---|"]
+              "| lang | tokens | T | thresholds | sentence ECE | sentences | human flagged (val) |",
+              "|---|---|---|---|---|---|---|"]
     for lang in sorted({r["lang"] for r in recs}):
         rs = [r for r in recs if r["lang"] == lang]
         z = np.concatenate([r["z"] for r in rs])
@@ -134,7 +179,20 @@ def main() -> None:
                 sl.append(int(round(tl * 3)))
                 sy.append(tl)
         ss, sl, sy = np.array(ss), np.array(sl), np.array(sy)
-        th = fit_thresholds(ss, sl)
+        # The document score of each human validation document, which is what the
+        # false-positive budget is counted on.
+        human_docs = np.array([
+            float((1 / (1 + np.exp(-r["z"] / T))).mean())
+            for r in rs
+            if r.get("label") == "human"
+        ])
+        gen_docs = np.array([
+            float((1 / (1 + np.exp(-r["z"] / T))).mean())
+            for r in rs
+            if r.get("label") in ("ai", "polished")
+        ])
+        th = fit_thresholds(ss, sl, human_docs, args.max_human_flagged, gen_docs)
+        held = float(np.mean(human_docs >= th[1])) if len(human_docs) else float("nan")
         e = ece(ss, sy)
         langs[lang] = {
             "calibrated": True,
@@ -142,7 +200,10 @@ def main() -> None:
             "model_weight": 1.0,
             "thresholds": {"light": round(th[0], 3), "moderate": round(th[1], 3), "heavy": round(th[2], 3)},
         }
-        report.append(f"| {lang} | {len(z)} | {T:.3f} | {th[0]:.3f} / {th[1]:.3f} / {th[2]:.3f} | {e:.3f} | {len(ss)} |")
+        report.append(
+            f"| {lang} | {len(z)} | {T:.3f} | {th[0]:.3f} / {th[1]:.3f} / {th[2]:.3f} | {e:.3f} | {len(ss)} | "
+            f"{held:.3f}{'' if held <= args.max_human_flagged else ' OVER'} |"
+        )
     default = dict(langs.get("en") or next(iter(langs.values())))
     default["calibrated"] = False
     cal = {

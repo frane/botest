@@ -31,4 +31,13 @@ if [ -z "$DATA_OVERRIDE" ] || [ -n "${BOTEST_UPLOAD_DATA:-}" ]; then
 fi
 set -- --repo "$REPO" --stage train --round "$ROUND" --data "$DATA"
 if [ -n "$TRAIN_ARGS" ]; then set -- "$@" --train-args "$TRAIN_ARGS"; fi
-hf jobs uv run hf_jobs/stage.py --flavor "$FLAVOR" --secrets HF_TOKEN --timeout 5h -d -- "$@"
+# Round 14 changes the encoder; stage.py's own default is mmBERT-small.
+if [ -n "${BOTEST_BASE:-}" ]; then set -- "$@" --base "$BOTEST_BASE"; fi
+# The timeout has to cover the longest round, not the last one. Training time scales with
+# the balanced corpus, not the raw one: train.py pads every (lang, label) cell up to the
+# largest, so seven languages cost round 8 about 26k optimiser steps and thirteen cost
+# round 9 about 219k. At the ~8 steps a second an a100-large sustains that is over seven
+# hours, and a 5h timeout killed round 9 at step 144,660 with nothing saved, because the
+# checkpoint is written only after the loop finishes. Override with BOTEST_JOB_TIMEOUT.
+hf jobs uv run hf_jobs/stage.py --flavor "$FLAVOR" --secrets HF_TOKEN \
+  --timeout "${BOTEST_JOB_TIMEOUT:-10h}" -d -- "$@"

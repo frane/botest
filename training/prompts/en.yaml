@@ -1,5 +1,11 @@
 heldout:
-  mirror: 'Continue and complete the opening below into a finished passage of roughly {words} words, in the same register. Do not repeat the opening.
+  chat: 'Someone has asked the following. Write a helpful reply of roughly {words} words.
+
+
+    {question}'
+  mail: Send an email about {topic}. Open and close it as you normally would. About {words} words.
+  mirror: 'Continue and complete the opening below into a finished passage of roughly {words} words, in
+    the same register. Do not repeat the opening.
 
 
     Opening:
@@ -18,23 +24,43 @@ heldout:
 
 
       {text}'
+  social: Post something on social media about {topic}. Write it as you would. About {words} words.
+  styles: &id001
+    enquiry: 'Mostly ask questions: about prices, dates, options and details. More questions than statements.'
+    formal: Write formally and impersonally, in an institutional register.
+    nonnative: The reader speaks English as a second language. Write simply and clearly, no idioms.
+    simple: 'Write in plain language: short sentences, everyday words, no jargon.'
+    structured: Lay it out with headings or a list rather than as prose.
+    terse: Be as brief as the task allows. No preamble, no pleasantries.
+    warm: Write personally and informally, in the first person, as if to someone you know.
 train:
-  mirror: 'Write a text of about {words} words on the same subject as the passage below, in the same genre. Write your own text; do not copy or summarise the passage.
+  chat: 'Answer this question. Aim for about {words} words.
+
+
+    {question}'
+  mail: 'Write an email: {topic}. With a greeting and a sign-off. About {words} words.'
+  mirror: 'Write a text of about {words} words on the same subject as the passage below, in the same genre.
+    Write your own text; do not copy or summarise the passage.
 
 
     Passage:
 
     {text}'
   polish:
-    heavy: 'Rewrite this paragraph in clear, modern prose for today''s readers. Keep the meaning and the language. Return only the paragraph.
+    heavy: 'Rewrite this paragraph in clear, modern prose for today''s readers. Keep the meaning and the
+      language. Return only the paragraph.
 
 
       {text}'
-    light: 'Please fix any errors in this paragraph and smooth the wording where needed. Keep the meaning and the language. Return only the paragraph.
+    light: 'Please fix any errors in this paragraph and smooth the wording where needed. Keep the meaning
+      and the language. Return only the paragraph.
 
 
       {text}'
-    medium: 'Please polish this paragraph to improve clarity and flow. Keep the meaning and the language. Return only the paragraph.
+    medium: 'Please polish this paragraph to improve clarity and flow. Keep the meaning and the language.
+      Return only the paragraph.
 
 
       {text}'
+  social: Write a short social media post about {topic}. Your own voice, first person. About {words} words.
+  styles: *id001

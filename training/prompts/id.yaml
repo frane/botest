@@ -1,40 +1,66 @@
 heldout:
-  mirror: 'Lanjutkan awalan di bawah ini menjadi teks utuh sepanjang kira-kira {words} kata, dalam ragam yang sama. Jangan mengulang awalannya.
+  mail: Kirim email tentang {topic}. Buka dan tutup seperti biasanya. Sekitar {words} kata.
+  mirror: 'Lanjutkan awalan di bawah ini menjadi teks utuh sepanjang kira-kira {words} kata, dalam ragam
+    yang sama. Jangan mengulang awalannya.
 
 
     Awalan:
 
     {text}'
   polish:
-    heavy: 'Susun ulang petikan ini menjadi versimu sendiri yang jernih dari isi yang sama. Kembalikan petikannya saja.
+    heavy: 'Susun ulang petikan ini menjadi versimu sendiri yang jernih dari isi yang sama. Kembalikan
+      petikannya saja.
 
 
       {text}'
-    light: 'Sunting petikan ini: betulkan kesalahannya, biarkan suaranya apa adanya. Kembalikan petikannya saja.
+    light: 'Sunting petikan ini: betulkan kesalahannya, biarkan suaranya apa adanya. Kembalikan petikannya
+      saja.
 
 
       {text}'
-    medium: 'Sunting petikan ini agar lebih enak dibaca, dengan isi yang tetap. Kembalikan petikannya saja.
+    medium: 'Sunting petikan ini agar lebih enak dibaca, dengan isi yang tetap. Kembalikan petikannya
+      saja.
 
 
       {text}'
+  social: Unggah sesuatu di media sosial tentang {topic}. Tulis seperti kamu biasanya menulis. Sekitar
+    {words} kata.
+  styles: &id001
+    enquiry: 'Sebagian besar berupa pertanyaan: tentang harga, waktu, pilihan, dan rincian. Lebih banyak
+      bertanya daripada menyatakan.'
+    formal: Tulis dengan nada resmi dan tidak personal, seperti surat dinas.
+    nonnative: Pembaca memakai bahasa Indonesia sebagai bahasa kedua. Tulis dengan sederhana dan jelas,
+      tanpa idiom.
+    simple: 'Tulis dengan bahasa sederhana: kalimat pendek, kata sehari-hari, tanpa istilah teknis.'
+    structured: Susun dengan judul bagian atau daftar, bukan paragraf mengalir.
+    terse: Tulis sesingkat mungkin. Tanpa pembukaan, tanpa basa-basi.
+    warm: Tulis dengan nada pribadi dan santai, memakai kata ganti orang pertama, seperti kepada orang
+      yang kamu kenal.
 train:
-  mirror: 'Tulis teks sepanjang kira-kira {words} kata tentang topik yang sama dengan petikan di bawah dan dalam genre yang sama. Tulis teksmu sendiri; jangan menyalin atau meringkas petikan itu.
+  mail: 'Tulis email: {topic}. Dengan salam pembuka dan penutup. Sekitar {words} kata.'
+  mirror: 'Tulis teks sepanjang kira-kira {words} kata tentang topik yang sama dengan petikan di bawah
+    dan dalam genre yang sama. Tulis teksmu sendiri; jangan menyalin atau meringkas petikan itu.
 
 
     Petikan:
 
     {text}'
   polish:
-    heavy: 'Tulis ulang paragraf ini dalam prosa yang jernih dan kekinian untuk pembaca masa kini. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+    heavy: 'Tulis ulang paragraf ini dalam prosa yang jernih dan kekinian untuk pembaca masa kini. Pertahankan
+      makna dan bahasanya. Kembalikan paragrafnya saja.
 
 
       {text}'
-    light: 'Perbaiki kesalahan dalam paragraf ini dan haluskan perumusannya bila perlu. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+    light: 'Perbaiki kesalahan dalam paragraf ini dan haluskan perumusannya bila perlu. Pertahankan makna
+      dan bahasanya. Kembalikan paragrafnya saja.
 
 
       {text}'
-    medium: 'Poles paragraf ini agar lebih jelas dan mengalir. Pertahankan makna dan bahasanya. Kembalikan paragrafnya saja.
+    medium: 'Poles paragraf ini agar lebih jelas dan mengalir. Pertahankan makna dan bahasanya. Kembalikan
+      paragrafnya saja.
 
 
       {text}'
+  social: Tulis unggahan media sosial singkat tentang {topic}. Sudut pandang orang pertama, suaramu sendiri.
+    Sekitar {words} kata.
+  styles: *id001

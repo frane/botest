@@ -85,8 +85,8 @@ essay-mill prose and there is no chat-register text at all.
 | ar | 3 | Wikipedia and Wikisource only; `arabic_billion_words` has no licence and no dates | no | run only if tier 1 and 2 leave budget; expect it to fail its gates |
 | hi | 3 | none that qualify: Wikisource is 0.4 MB, no Gutenberg texts, IndicCorpV2 is a 2022 crawl with no licence | no | **drop**, with the reason recorded here |
 
-`hi` is dropped for lack of dated, licence-clean, register-diverse human text, not for
-lack of interest. `ar` is kept in the plan but is expected to be Wikipedia-only, and a
+`hi` is dropped for lack of dated, register-diverse human text, not for lack of
+interest, and not for the licence field alone (see the rejected-sources note). `ar` is kept in the plan but is expected to be Wikipedia-only, and a
 Wikipedia-only language failing its false-positive gate is the likely outcome; if it
 fails it ships as not supported, which is the honest result rather than a wasted round.
 
@@ -100,7 +100,11 @@ fails it ships as not supported, which is the honest result rather than a wasted
   establishes a snapshot date; its `version_id` is a hash rather than a MediaWiki
   revision id, so the date cannot be verified from the data.
 - `intfloat/multilingual_cc_news`, `arabic_billion_words`, `ai4bharat/IndicCorpV2`:
-  no licence declared on the card.
+  no licence declared on the card. **Overruled by Frane on 2026-10-06: a missing licence
+  line on a dataset card is not on its own a reason to reject a source.** Dating is still
+  required, and a source still cannot support a false-positive claim unless its rows can
+  be dated. These three stay out for the other reasons already recorded against them
+  (IndicCorpV2 is a 2022 crawl), not for the missing card field.
 - `csebuetnlp/xlsum`: CC-BY-NC-SA, non-commercial.
 - Zhihu and other post-2022 scrapes: they can contain generated text by construction.
 - OSCAR-2109 and the ROOTS wikisource mirrors: gated, so not downloadable
@@ -127,6 +131,25 @@ Identical to English, measured on that language's own frozen held-out set:
 A language that misses one of these ships as not supported. The table is published for
 every language, including the ones that fail.
 
+## Budget
+
+The $95 cap covered the languages round and rounds 8 and 9. **Raised by Frane on
+2026-10-06** to cover the casual and correspondence registers: the generated side is
+estimated at $13 at the rate this project actually pays ($0.67 per thousand documents,
+measured on the social and mail modes, not extrapolated). Every run still prints an
+estimate before it spends and stops at its own cap.
+
+## Scope for the first release
+
+Thirteen languages: English, German, Spanish, French, Portuguese, Russian, Japanese,
+Chinese, Italian, Dutch, Polish, Turkish, Indonesian. Each ships supported or not
+supported on its own gates, and the table is published either way.
+
+Korean and Arabic are **deferred until after the first release**, decided 2026-09-30.
+Neither has any data built, both would need generation from scratch, and the budget left
+is better spent making the thirteen that exist work than starting two more. They are not
+cancelled; they are the first things to add once there is a release to add them to.
+
 ## Adding a language
 
 Everything a language needs is data and a prompt file; no code changes.
@@ -149,14 +172,20 @@ Everything a language needs is data and a prompt file; no code changes.
    spliced documents in both directions, and the language's own frozen held-out set.
    `DRY=1 ./run_lang.sh <lang>` prints the counts and costs and spends nothing.
 6. **Train and calibrate** with the joint round, then run the gates:
-   `eval/round.sh <round>` for the shared sets, and the language's own held-out set for
-   its table. The gates are the same for every language: document AUROC >= 0.93, human
-   false positives <= 5% in every domain, sentence ECE < 0.1, splice localisation >= 80%
-   in both directions.
+   `eval/round.sh <round>` for the shared sets, and `eval/gates_langs.sh <model dir>`
+   for the per-language tables. That script takes its language list from the model's own
+   `model.toml` and holds a lock, so two runs cannot share an output file - which has
+   happened, and interleaved rows from two writers read exactly like a truncated dump.
+   The gates are the same for every language: document AUROC >= 0.93, human false
+   positives <= 5% in every domain, sentence ECE < 0.1, splice localisation >= 80% in
+   both directions.
 7. **Floors.** A language written without spaces between words needs its own
    `min_words_for_model` and `min_sentence_words` in the calibration, because word
    counting follows UAX #29 and makes every Han character a word.
-8. **Ship or do not.** A language that passes its gates is marked `calibrated: true` in
-   the calibration file and the tool starts giving it verdicts. A language that fails
-   stays `calibrated: false`, the tool says "no assessment" for it in one line, and the
-   table is published with the failing numbers in it.
+8. **Ship or do not.** `eval/apply_gates.py <reports dir> <calibration.json>` reads the
+   verdict column out of the gate tables and writes the `calibrated` flags from it, so
+   the shipped file follows the measurements instead of following whoever last edited
+   the JSON. Without `--write` it prints what it would change. A language with no report
+   is set to false: not measured is not the same as measured and passing. A language that
+   fails stays `calibrated: false`, the tool says "no assessment" for it in one line, and
+   the table is published with the failing numbers in it.

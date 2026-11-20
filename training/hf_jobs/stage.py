@@ -50,6 +50,20 @@ def main() -> None:
     ap.add_argument("--data", default=None, help="data dir inside the repo, for train")
     ap.add_argument("--base", default="jhu-clsp/mmBERT-small")
     ap.add_argument("--train-args", default="--epochs 2 --batch 32 --max-len 512")
+    # What the exported manifest claims the model covers. A language missing from this
+    # list is skipped at inference and scored by the rule layer alone, which looks
+    # exactly like a model that learned nothing: round 8 reported chance-level AUROC in
+    # five languages for a whole evening because of this default.
+    #
+    # Empty by default, which makes export.py derive the list from the calibration it
+    # just fitted, so the two cannot disagree. The old default of "en,de" wrote a
+    # two-language manifest for every thirteen-language round from 8 to 11 and was
+    # hand-patched each time. Deleting the stale duplicate of the training package in
+    # round 11 fixed the other copy of this bug and left this one, which is why the
+    # round 11 manifest still came out wrong after that cleanup.
+    ap.add_argument("--languages", default="")
+    ap.add_argument("--ship-langs", default="de,en,es,fr,it,nl,pl,pt,tr",
+                    help="languages to fit and therefore to ship; everything else is refused by the CLI")
     ap.add_argument("--mine-sources", default="wiki_en,federal_register,eurlex_en,eurlex_de,wiki_de")
     ap.add_argument("--mine-limit", type=int, default=20000)
     args = ap.parse_args()
@@ -74,11 +88,32 @@ def main() -> None:
         out = run / args.round
         subprocess.run([*py, "botest_training.train", "--data", data, "--out", str(out / "ckpt"), "--base", args.base,
                         *args.train_args.split()], check=True, env=env)
+        # The ship list, and it is load-bearing twice over. calibrate.py marks every
+        # language it fits as calibrated, and the CLI refuses exactly the languages that
+        # are NOT calibrated - so fitting all thirteen made the product score Japanese,
+        # Chinese, Russian and Indonesian while LIMITATIONS.md said it refused them.
+        # Those four are measured below the bar (ja 0.909, zh 0.864, ru 0.792 against
+        # 0.93) and are not shipped. A language joins this list by passing the gate.
         subprocess.run([*py, "botest_training.calibrate", "--ckpt", str(out / "ckpt"), "--data", data,
+                        "--langs", args.ship_langs,
                         "--out", str(out / "calibration.json"), "--version", f"v1-{args.round}"], check=True, env=env)
-        subprocess.run([*py, "botest_training.export", "--base", args.base, "--from-checkpoint", str(out / "ckpt"),
-                        "--out", str(out / "model"), "--name", f"mmbert-botest-v1-{args.round}"], check=True, env=env)
+        api.upload_folder(repo_id=args.repo, repo_type="dataset", folder_path=str(out),
+                          path_in_repo=f"runs/v1/{args.round}")
+        print("CKPT UPLOADED", flush=True)
+        export = [*py, "botest_training.export", "--base", args.base, "--from-checkpoint", str(out / "ckpt"),
+                  "--out", str(out / "model"), "--name", f"mmbert-botest-v1-{args.round}",
+                  "--calibration", str(out / "calibration.json")]
+        # Only when asked for. Passing an empty string would override the exporter's
+        # derive-from-calibration path with nothing and bring the whole bug back.
+        if args.languages:
+            export += ["--languages", args.languages]
+        subprocess.run(export, check=True, env=env)
         (out / "model" / "calibration.json").write_bytes((out / "calibration.json").read_bytes())
+        # Upload the checkpoint and calibration before anything else can fail. Round 12
+        # lost 7.6 hours of GPU because every upload sat behind an export that raised:
+        # the weights were on disk, fitted and finished, and the disk went away with the
+        # job. The training result is uploaded as soon as it exists, not as a reward for
+        # the rest of the pipeline working.
         api.upload_folder(repo_id=args.repo, repo_type="dataset", folder_path=str(out), path_in_repo=f"runs/v1/{args.round}")
     else:
         n = int(args.round[1:]) + 1

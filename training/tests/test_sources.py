@@ -46,3 +46,28 @@ def test_spam_and_boilerplate_are_refused(text, ok):
 )
 def test_language_labels_are_checked(lang, text, want):
     assert looks_like(lang, text) is want
+
+
+def test_generation_stats_accumulate_across_resumes(tmp_path):
+    """A resumed run must describe the corpus, not its last attempt at it."""
+    from botest_training.gen import write_gen_stats
+
+    p = tmp_path / "mirror.jsonl.stats"
+    write_gen_stats(p, lang="ja", mode="mirror", kept=400, too_short=900, failed=10, usd=0.6)
+    second = write_gen_stats(p, lang="ja", mode="mirror", kept=290, too_short=700, failed=3, usd=1.11)
+    assert second["kept"] == 690
+    assert second["too_short"] == 1600
+    assert second["failed"] == 13
+    assert second["runs"] == 2
+    # The spend ledger beside the output is already cumulative; adding it again would
+    # overstate the budget, which has happened once.
+    assert second["usd"] == 1.11
+
+
+def test_generation_stats_survive_a_corrupt_file(tmp_path):
+    from botest_training.gen import write_gen_stats
+
+    p = tmp_path / "mirror.jsonl.stats"
+    p.write_text("{not json")
+    got = write_gen_stats(p, lang="zh", mode="mirror", kept=5, too_short=1, failed=0, usd=0.1)
+    assert got["kept"] == 5 and got["runs"] == 1

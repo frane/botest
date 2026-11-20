@@ -23,7 +23,11 @@ def test_there_are_prompt_files():
 def test_shape_and_placeholders(lang):
     d = prompts_for(lang)  # raises on a missing placeholder
     for section in SECTIONS:
-        assert set(d[section]) == {"mirror", "polish"}
+        # `chat` is optional: a language gains assistant-register generation by adding it,
+        # and the languages that have not had that round yet are not broken for its want.
+        # mirror and polish are required; chat, social and mail are added per language as
+        # each register gets its round, and a language without one is not broken for it.
+        assert {"mirror", "polish"} <= set(d[section]) <= {"mirror", "polish", "chat", "social", "mail"}
         assert set(d[section]["polish"]) == set(LEVELS)
 
 
@@ -36,6 +40,13 @@ def test_formatting_leaves_no_placeholder_behind(lang):
         for level in LEVELS:
             out = d[section]["polish"][level].format(text="XYZZY")
             assert "XYZZY" in out and "{" not in out
+        if "chat" in d[section]:
+            out = d[section]["chat"].format(words=120, question="XYZZY")
+            assert "XYZZY" in out and "{" not in out
+        for extra in ("social", "mail"):
+            if extra in d[section]:
+                out = d[section][extra].format(topic="XYZZY", words=60)
+                assert "XYZZY" in out and "{" not in out
 
 
 @pytest.mark.parametrize("lang", prompt_languages())

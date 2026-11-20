@@ -67,6 +67,19 @@ def train_config(lang: str) -> str:
             f"  - {{name: runs/v1/lang/{lang}/gen/{gen}.jsonl, limit: 20000, optional: true, "
             f"licence: own, dating: {'generated 2026' if gen == 'mirror' else 'human side as its source'}}}"
         )
+    # Sentence-level supervision. `spliced` and `spliced_rev` insert sentences drawn from a
+    # randomly chosen other document of the same broad domain, so they teach that a
+    # generated sentence is one about a different subject - which is the cause of
+    # localisation measuring 0.95+ on the fixtures built that way and 0.629 on
+    # fixtures/splice_ontopic, where the subject never changes.
+    #
+    # `ontopic.jsonl`, built by botest_training.mixed_ontopic, is the corrected signal.
+    # It is deliberately NOT added here. These configs cover thirteen languages and the
+    # on-topic corpus exists for the nine shipped ones, so changing the limits here would
+    # cut the sentence supervision of ja, ru, zh and id with nothing replacing it. Round 13
+    # therefore derives its corpus from round 12's own joint set with only the mixed rows
+    # changed - see eval/PREREGISTERED_R13.md and hf_jobs/make_joint13.py - which keeps
+    # every other row identical rather than rebuilt.
     for direction in ("", "_rev"):
         lines.append(
             f"  - {{name: runs/v1/lang/{lang}/mixed/spliced{direction}.jsonl, limit: 8000, optional: true, "

@@ -1,5 +1,7 @@
 heldout:
-  mirror: 'Rozwiń poniższy początek w skończony tekst liczący około {words} słów, w tym samym rejestrze. Nie powtarzaj początku.
+  mail: Wyślij e-mail w sprawie {topic}. Rozpocznij i zakończ jak zwykle. Około {words} słów.
+  mirror: 'Rozwiń poniższy początek w skończony tekst liczący około {words} słów, w tym samym rejestrze.
+    Nie powtarzaj początku.
 
 
     Początek:
@@ -18,23 +20,42 @@ heldout:
 
 
       {text}'
+  social: Opublikuj coś w mediach społecznościowych o {topic}. Napisz to tak, jak byś to zrobił. Około
+    {words} słów.
+  styles: &id001
+    enquiry: 'Zadawaj przede wszystkim pytania: o ceny, terminy, możliwości i szczegóły. Więcej pytań
+      niż stwierdzeń.'
+    formal: Pisz formalnie i bezosobowo, w stylu urzędowym.
+    nonnative: Czytelnik zna polski jako język obcy. Pisz prosto i jasno, bez idiomów.
+    simple: 'Pisz prostym językiem: krótkie zdania, codzienne słowa, bez terminów fachowych.'
+    structured: Uporządkuj tekst nagłówkami lub wypunktowaniem zamiast ciągłej prozy.
+    terse: Pisz możliwie najkrócej. Bez wstępu, bez zwrotów grzecznościowych.
+    warm: Pisz osobiście i swobodnie, w pierwszej osobie, jak do kogoś, kogo znasz.
 train:
-  mirror: 'Napisz tekst liczący około {words} słów na ten sam temat co poniższy fragment i w tym samym gatunku. Napisz własny tekst; nie kopiuj go ani nie streszczaj.
+  mail: 'Napisz e-mail: {topic}. Z powitaniem i pożegnaniem. Około {words} słów.'
+  mirror: 'Napisz tekst liczący około {words} słów na ten sam temat co poniższy fragment i w tym samym
+    gatunku. Napisz własny tekst; nie kopiuj go ani nie streszczaj.
 
 
     Fragment:
 
     {text}'
   polish:
-    heavy: 'Napisz ten akapit na nowo klarowną, współczesną prozą dla dzisiejszego czytelnika. Zachowaj sens i język. Zwróć tylko akapit.
+    heavy: 'Napisz ten akapit na nowo klarowną, współczesną prozą dla dzisiejszego czytelnika. Zachowaj
+      sens i język. Zwróć tylko akapit.
 
 
       {text}'
-    light: 'Popraw błędy w tym akapicie i wygładź sformułowania tam, gdzie trzeba. Zachowaj sens i język. Zwróć tylko akapit.
+    light: 'Popraw błędy w tym akapicie i wygładź sformułowania tam, gdzie trzeba. Zachowaj sens i język.
+      Zwróć tylko akapit.
 
 
       {text}'
-    medium: 'Dopracuj ten akapit, żeby był jaśniejszy i płynniejszy. Zachowaj sens i język. Zwróć tylko akapit.
+    medium: 'Dopracuj ten akapit, żeby był jaśniejszy i płynniejszy. Zachowaj sens i język. Zwróć tylko
+      akapit.
 
 
       {text}'
+  social: Napisz krótki post w mediach społecznościowych o {topic}. W pierwszej osobie, własnym głosem.
+    Około {words} słów.
+  styles: *id001
