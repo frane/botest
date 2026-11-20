@@ -66,6 +66,30 @@ pub struct SentenceScore {
     pub model: Option<f32>,
     pub features: f32,
     pub score: f32,
+    /// Alternative aggregations of the same token logits this sentence covers.
+    ///
+    /// `model` is the mean of `sigmoid(logit / T)`: it squashes each token first and then
+    /// averages, which flattens the few confident tokens a short generated run actually
+    /// carries. These are the same tokens combined without that loss, so a sentence-level
+    /// discriminant can be chosen on measurement rather than on the one aggregation that
+    /// happened to be written first. `None` when the model did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agg: Option<SentenceAgg>,
+}
+
+/// Token-logit aggregations for one sentence, before any temperature or threshold.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SentenceAgg {
+    /// Tokens whose midpoint lies in the sentence.
+    pub tokens: usize,
+    /// Mean of the raw logits: the same average, taken before the squash instead of after.
+    pub mean_logit: f32,
+    /// The single most machine-like token.
+    pub max_logit: f32,
+    /// Mean of the three highest logits, or of all of them when there are fewer.
+    pub top3_logit: f32,
+    /// Share of tokens whose logit is above zero.
+    pub share_positive: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -87,6 +111,33 @@ pub struct Engine {
 /// the sentence next to it inside its own unit, and a unit that is nothing but a
 /// fragment carries no mark at all.
 pub const MIN_SENTENCE_WORDS: usize = 5;
+
+/// How often this version judges a document of this length correctly.
+///
+/// Document AUROC on the round 10 Latin-script held-out sets, 66,000 documents, by word
+/// count. Published rather than computed so that what the product tells a reader is the
+/// number a script in this repository produced, and so that it is obviously stale when
+/// the model changes: `eval/accuracy_by_length.py` regenerates it.
+///
+/// This is a property of the length band, not of the document in hand. It does not say
+/// this answer is right; it says how often answers like it are. That is the strongest
+/// honest claim available, and it is not what the old `confidence` field offered - that
+/// was `sqrt(words / 150)`, a length gauge with a name that implied certainty.
+pub const ACCURACY_BY_LENGTH: &[(usize, f32)] =
+    &[(50, 0.85), (75, 0.93), (100, 0.96), (150, 0.97), (500, 0.97), (usize::MAX, 1.00)];
+
+/// The measured accuracy for a document of `words` words.
+pub fn accuracy_at_length(words: usize) -> f32 {
+    ACCURACY_BY_LENGTH.iter().find(|(upto, _)| words < *upto).map_or(1.00, |(_, a)| *a)
+}
+
+/// Below this many words a score is returned but marked low confidence.
+///
+/// Not a guess. Document AUROC on the round 10 Latin-script held-out sets, 66,000
+/// documents, is 0.850 for texts of 30-50 words against 0.975 at 100-150 and 1.000
+/// past 500. The 30-word floor in the calibration decides whether the model runs at
+/// all; this decides whether the answer should be presented as a firm one.
+pub const SHORT_TEXT_WORDS: usize = 50;
 
 /// What `resolve_lang` reports when the text gives it nothing to go on.
 pub const UNKNOWN_LANG: &str = "und";
@@ -116,6 +167,9 @@ fn scoring_sentences_with(f: &FeatureReport, min_words: usize) -> Vec<botest_fea
 }
 
 /// Language name for a message, so a refusal reads as a sentence rather than a code.
+/// The English name of a language, for the one line a reader gets when their text is
+/// not assessed. An unknown code is returned unchanged rather than guessed at: a code
+/// in the message is honest, an invented name is not.
 fn lang_name(code: &str) -> &str {
     match code {
         UNKNOWN_LANG => "an unrecognised language",
@@ -126,7 +180,39 @@ fn lang_name(code: &str) -> &str {
         "it" => "Italian",
         "nl" => "Dutch",
         "pt" => "Portuguese",
+        "ru" => "Russian",
+        "ja" => "Japanese",
+        "zh" => "Chinese",
+        "ko" => "Korean",
+        "ar" => "Arabic",
+        "pl" => "Polish",
+        "tr" => "Turkish",
+        "id" => "Indonesian",
+        "hi" => "Hindi",
+        "sv" => "Swedish",
+        "da" => "Danish",
+        "no" | "nb" => "Norwegian",
+        "fi" => "Finnish",
+        "cs" => "Czech",
+        "uk" => "Ukrainian",
+        "el" => "Greek",
+        "he" => "Hebrew",
+        "ro" => "Romanian",
+        "hu" => "Hungarian",
+        "vi" => "Vietnamese",
+        "th" => "Thai",
         other => other,
+    }
+}
+
+/// "English", "English and German", "English, German and Spanish". The two-item case
+/// takes no comma and the longer one does, which is the difference between a sentence a
+/// person wrote and a list a program printed.
+fn list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 
@@ -196,6 +282,11 @@ impl Engine {
                 p.start = r.start;
                 p.end = r.end;
             }
+            for p in &mut report.passages {
+                let r = norm.range_to_original(p.start..p.end);
+                p.start = r.start;
+                p.end = r.end;
+            }
             let sents = sents
                 .into_iter()
                 .map(|mut sc| {
@@ -235,18 +326,32 @@ impl Engine {
             ));
         }
         if !self.calibration.for_lang(lang).calibrated {
-            let langs: Vec<&str> =
-                self.calibration.languages.iter().filter(|(_, c)| c.calibrated).map(|(k, _)| k.as_str()).collect();
-            let names: Vec<&str> = langs.iter().map(|c| lang_name(c)).collect();
+            // Sorted by the name that is printed, not by the code behind it: the codes
+            // put German before English, which is correct and reads like a mistake.
+            let mut names: Vec<&str> = self
+                .calibration
+                .languages
+                .iter()
+                .filter(|(_, c)| c.calibrated)
+                .map(|(k, _)| lang_name(k.as_str()))
+                .collect();
+            names.sort_unstable();
             let supported = match names.len() {
                 0 => "No language is supported in this version.".to_string(),
-                1 => format!("Only {} is supported in this version.", names[0]),
-                _ => format!("Only {} are supported in this version.", names.join(" and ")),
+                _ => format!("Supported: {}.", list(&names)),
             };
-            return Some(if lang.as_str() == UNKNOWN_LANG {
-                format!("The language of this text could not be identified, so it is not assessed. {supported}")
-            } else {
-                format!("{supported} No assessment.")
+            // Naming the language that was detected matters: a reader who is told only
+            // that their language is unsupported cannot tell a correct refusal from a
+            // detector that guessed wrong, and the second is the one worth complaining
+            // about.
+            return Some(match (lang.as_str(), lang_name(lang.as_str())) {
+                (UNKNOWN_LANG, _) => {
+                    format!("The language of this text could not be identified, so it is not assessed. {supported}")
+                }
+                (code, name) if name == code => {
+                    format!("This version does not assess this language ({code}). {supported}")
+                }
+                (_, name) => format!("This version does not assess {name}. {supported}"),
             });
         }
         None
@@ -284,14 +389,22 @@ impl Engine {
                         score: None,
                         level: None,
                         confidence: None,
+                        // No score, so no accuracy to quote for it. A refusal that
+                        // carried one would read as a judgement with a number on it.
+                        accuracy_at_this_length: None,
                         low_confidence: true,
                         words: features.word_count,
                         assessable: false,
                         reason: Some(reason),
+                        grade_score: None,
+                        grade: None,
+                        ai_share: None,
+                        polished_share: None,
                     },
                     spans: vec![],
                     summary: SummaryOut { top_signals: vec![], worst_spans: vec![] },
                     paragraphs: vec![],
+                    passages: vec![],
                     calibration: CalibrationOut { version: self.calibration.version.clone(), calibrated: false },
                     rules: features.rules_digest,
                     lang,
@@ -338,6 +451,10 @@ impl Engine {
         let t = cal.temperature;
         let probs: Option<Vec<(usize, usize, f32)>> =
             tokens.map(|ts| ts.tokens.iter().map(|k| (k.start, k.end, sigmoid(k.logit / t))).collect());
+        // The same tokens, unsquashed. Kept separately so that `model` and therefore every
+        // document score stays bit-for-bit what it was while alternatives are measured.
+        let raw: Option<Vec<(usize, usize, f32)>> =
+            tokens.map(|ts| ts.tokens.iter().map(|k| (k.start, k.end, k.logit)).collect());
 
         struct S {
             start: usize,
@@ -347,6 +464,7 @@ impl Engine {
             model: Option<f32>,
             features: f32,
             score: f32,
+            agg: Option<SentenceAgg>,
             hits: Vec<usize>,
             /// False for a fragment: too short to carry a level of its own.
             judged: bool,
@@ -377,12 +495,31 @@ impl Engine {
                 Some(m) => cal.model_weight * m,
                 None => feat,
             };
+            let agg = raw.as_ref().and_then(|p| {
+                let mut inside: Vec<f32> = p
+                    .iter()
+                    .filter(|(a, b, _)| (a + b) / 2 >= s.start && (a + b) / 2 < s.end)
+                    .map(|x| x.2)
+                    .collect();
+                if inside.is_empty() {
+                    return None;
+                }
+                let n = inside.len();
+                let mean_logit = inside.iter().sum::<f32>() / n as f32;
+                let share_positive = inside.iter().filter(|x| **x > 0.0).count() as f32 / n as f32;
+                inside.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+                let max_logit = inside[0];
+                let k = n.min(3);
+                let top3_logit = inside[..k].iter().sum::<f32>() / k as f32;
+                Some(SentenceAgg { tokens: n, mean_logit, max_logit, top3_logit, share_positive })
+            });
             sents.push(S {
                 start: s.start,
                 end: s.end,
                 unit: s.unit,
                 words: s.words.max(1),
-                judged: s.words >= min_sentence,
+                agg,
+                judged: s.words >= min_sentence && is_prose(&text[s.start..s.end]),
                 model,
                 features: feat,
                 score,
@@ -405,6 +542,71 @@ impl Engine {
         let worst = if k == 0 { 0.0 } else { sorted[..k].iter().sum::<f32>() / k as f32 };
         let doc_score = (mean + self.calibration.fusion.worst_decile_bonus * (worst - mean).max(0.0)).clamp(0.0, 1.0);
 
+        // Grade: the head's mean expected level over every token, 0 (untouched) to 3
+        // (generated), unsquashed by the temperature, so the middle survives.
+        let grade_score: Option<f32> = raw.as_ref().and_then(|p| {
+            (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32)
+        });
+        let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
+
+        // Passages: the judged sentences of each paragraph in runs of about four (three to
+        // five), never across a paragraph, each scored again on its own. Graded from the
+        // full-document pass instead, a passage takes on its neighbours' verdict: on
+        // fixtures/levels_mixed (generated runs inside human texts and the reverse) that
+        // separates generated from human passages at AUROC 0.83, on its own at 0.90.
+        let mut groups: Vec<(usize, usize, usize)> = Vec::new();
+        for i in 0..f.units.len() {
+            let ss: Vec<&S> = sents.iter().filter(|s| s.unit == i && s.judged).collect();
+            let n = ss.len();
+            if n == 0 {
+                continue;
+            }
+            let k = ((n as f32) / 4.0).round().max(1.0) as usize;
+            for j in 0..k {
+                let (a, b) = (j * n / k, (j + 1) * n / k);
+                if a < b {
+                    groups.push((ss[a].start, ss[b - 1].end, ss[a..b].iter().map(|s| s.words).sum()));
+                }
+            }
+        }
+        let floor = self.min_words_for_model(&lang);
+        let passages: Vec<PassageOut> = match (&self.scorer, tokens.is_some()) {
+            (Some(sc), true) => groups
+                .into_iter()
+                .filter(|g| g.2 >= floor)
+                .filter_map(|(a, b, words)| {
+                    let ts = sc.score(&text[a..b], &lang).ok()?;
+                    if ts.tokens.is_empty() {
+                        return None;
+                    }
+                    let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
+                    Some(PassageOut { start: a, end: b, words, grade_score: g, grade: cal.grade.map(|c| c.passage.grade(g)) })
+                })
+                .collect(),
+            _ => vec![],
+        };
+        // Share of the graded words in each colour: how much of the text reads as generated.
+        let share = |want: Grade| -> Option<f32> {
+            let total: usize = passages.iter().map(|p| p.words).sum();
+            (total > 0 && cal.grade.is_some()).then(|| {
+                passages.iter().filter(|p| p.grade == Some(want)).map(|p| p.words).sum::<usize>() as f32 / total as f32
+            })
+        };
+        let (ai_share, polished_share) = (share(Grade::Ai), share(Grade::Polished));
+        // The whole text never reads cleaner than its own passages: red when red passages
+        // hold half its graded words, at least polished when coloured ones do. The text cuts
+        // are fitted on texts of one kind throughout; a text that is half generated sits
+        // between them and the passages are what see it.
+        let floor = match (ai_share, polished_share) {
+            (Some(a), _) if a >= 0.5 => Some(Grade::Ai),
+            (Some(a), Some(p)) if a + p >= 0.5 => Some(Grade::Polished),
+            _ => None,
+        };
+        let grade = match (grade, floor) {
+            (Some(g), Some(f)) => Some(g.max(f)),
+            (g, _) => g,
+        };
+
         let paragraphs = f
             .units
             .iter()
@@ -420,7 +622,7 @@ impl Engine {
                     start: u.start,
                     end: u.end,
                     score: round(score),
-                    level: cal.thresholds.level(score),
+                    level: cal.sentence_level(score),
                 })
             })
             .collect();
@@ -430,7 +632,7 @@ impl Engine {
             if !s.judged {
                 continue;
             }
-            let level = cal.thresholds.level(s.score);
+            let level = cal.sentence_level(s.score);
             if level == Level::Clean && s.hits.is_empty() {
                 continue;
             }
@@ -475,7 +677,29 @@ impl Engine {
         top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
 
         let model_used = probs.is_some();
-        let low_confidence = !model_used || f.word_count < self.calibration.fusion.min_words_for_model;
+        // Accuracy is a function of length, and the drop below SHORT_TEXT_WORDS is not
+        // gentle. Measured on the round 10 Latin-script held-out documents, 66,000 of
+        // them, document AUROC by length:
+        //
+        //    30-50 words   0.850      100-150   0.975
+        //    50-75         0.932      150-250   0.969
+        //    75-100        0.955      500+      1.000
+        //
+        // A text just over the floor is twelve points below the bar a language has to
+        // clear to ship at all, so answering with the same confidence as a 600-word
+        // essay misrepresents it. The score is still returned - refusing twice over
+        // would be worse - but it is marked low confidence and says why.
+        let short = f.word_count < SHORT_TEXT_WORDS;
+        let low_confidence = !model_used || f.word_count < self.calibration.fusion.min_words_for_model || short;
+        let mut notes = notes;
+        if short && model_used {
+            notes.push(format!(
+                "short text: {} words. Below {SHORT_TEXT_WORDS} this version is markedly less \
+                 reliable - document AUROC 0.85 at 30-50 words against 0.97 above 100 - so read \
+                 this as a weak signal, not a finding.",
+                f.word_count
+            ));
+        }
         let confidence = (f.word_count as f32 / 150.0).min(1.0).sqrt()
             * if model_used { 1.0 } else { 0.6 }
             * if cal.calibrated { 1.0 } else { 0.8 };
@@ -489,22 +713,40 @@ impl Engine {
                 model: s.model,
                 features: s.features,
                 score: s.score,
+                agg: s.agg,
             })
             .collect();
         let report = Report {
             model: self.model_out(),
             doc: DocOut {
-                score: Some(round(doc_score)),
+                // Full precision, not three decimals. The level below is decided on the
+                // unrounded score, so rounding here only ever degraded what a reader -
+                // including our own evaluator - could see. Near zero, where every human
+                // document sits, three decimals is not resolution at all: on a German
+                // held-out sample 1,075 of 1,200 human documents printed as exactly
+                // 0.002, and 28% of Dutch ones as exactly 0.003 - the same value as that
+                // language's flagging threshold. Every false-positive rate we have
+                // published for the low-threshold languages was therefore decided by
+                // which side of a rounding step a document happened to land on, which is
+                // why the same threshold measured 5% on one human pool and 34% on
+                // another. Display rounds; the number does not.
+                score: Some(doc_score),
                 level: Some(cal.thresholds.level(doc_score)),
                 confidence: Some(round(confidence)),
+                accuracy_at_this_length: model_used.then(|| accuracy_at_length(f.word_count)),
                 low_confidence,
                 words: f.word_count,
                 assessable: true,
                 reason: None,
+                grade_score,
+                grade,
+                ai_share,
+                polished_share,
             },
             spans,
             summary: SummaryOut { top_signals: top.into_iter().map(|(k, _)| k.to_string()).collect(), worst_spans },
             paragraphs,
+            passages,
             calibration: CalibrationOut { version: self.calibration.version.clone(), calibrated: cal.calibrated },
             rules: f.rules_digest,
             lang,
@@ -541,6 +783,114 @@ fn overlaps(a0: usize, a1: usize, b0: usize, b1: usize) -> bool {
 
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
+}
+
+/// Whether a segment is prose - something a reader wrote in sentences - rather than the
+/// furniture around it: a quoted mail header, a contact block, a separator rule, an
+/// address, a signature line.
+///
+/// This exists because the window marked a fax number as strongly machine-written. It
+/// had to: the segment was long enough to pass the word floor, so it was scored, and
+/// the scorer has no way to say "this is not writing". Nothing about `+49 (0)30 3901
+/// 7438` is evidence either way, and reporting a confident verdict on it is a claim the
+/// measurement does not support.
+///
+/// The rules are structural and deliberately conservative - letters against characters,
+/// punctuation, a short list of mail-header keys - because the cost of being wrong is
+/// asymmetric. Dropping a real sentence loses one mark in a document that has others;
+/// keeping a phone number invents a judgement about a phone number.
+fn is_prose(segment: &str) -> bool {
+    let t = segment.trim();
+    if t.is_empty() {
+        return false;
+    }
+
+    // A rule drawn across the page, which is what separates a forwarded message from
+    // the message that forwarded it.
+    if t.chars().take_while(|c| "-=_*~".contains(*c)).count() >= 3 {
+        return false;
+    }
+
+    // The keys of a quoted header, in the languages this ships in. A short, dull list
+    // beats a clever rule here: these are the exact strings mail clients emit, and a
+    // line that opens with one is never a sentence somebody wrote.
+    const HEADER_KEYS: &[&str] = &[
+        "from:", "to:", "cc:", "bcc:", "subject:", "date:", "sent:", "reply-to:", "forwarded message",
+        "von:", "an:", "betreff:", "gesendet:", "kopie:", "de:", "para:", "asunto:", "fecha:", "enviado:",
+        "da:", "a:", "oggetto:", "data:", "inviato:", "objet:", "envoyé:", "aan:", "onderwerp:", "verzonden:",
+        "kimden:", "kime:", "konu:", "tarih:", "od:", "do:", "temat:", "wysłano:",
+    ];
+    let lower = t.to_lowercase();
+    if HEADER_KEYS.iter().any(|k| lower.starts_with(k)) {
+        return false;
+    }
+    // A header block that the sentence splitter ran together, and the attribution line
+    // a reply puts above a quote. Two keys anywhere, or an address in angle brackets,
+    // is a header wherever it sits in the segment.
+    if HEADER_KEYS.iter().filter(|k| lower.contains(**k)).count() >= 2 {
+        return false;
+    }
+    if t.contains('<') && t.contains('@') && t.contains('>') {
+        return false;
+    }
+
+    // Mostly not letters: phone and fax numbers, postcodes, reference numbers, dates.
+    // The ratio is over characters that carry meaning, so spaces do not dilute it.
+    let dense: Vec<char> = t.chars().filter(|c| !c.is_whitespace()).collect();
+    let letters = dense.iter().filter(|c| c.is_alphabetic()).count();
+    if dense.is_empty() || (letters as f32) / (dense.len() as f32) < 0.55 {
+        return false;
+    }
+
+    let words: Vec<&str> = t.split_whitespace().collect();
+
+    // An address or a link, standing on its own. A sentence that happens to mention one
+    // keeps its other words, so what is tested is what is left when the address is
+    // taken out: a contact line is nothing else.
+    let has_contact = t.contains('@') || lower.contains("http://") || lower.contains("https://") || lower.contains("www.");
+    if has_contact {
+        let rest = words
+            .iter()
+            .filter(|w| {
+                let w = w.to_lowercase();
+                !(w.contains('@') || w.contains("http") || w.contains("www.") || w.ends_with(':'))
+            })
+            .count();
+        if rest < 8 {
+            return false;
+        }
+    }
+
+    // `Telefon: +49 ...`, `HRB - Nr.: 762873`: a label, a colon, and then something that
+    // is not writing. The tail is judged on its own, which is what makes this safe for a
+    // sentence that merely contains a colon.
+    if let Some((label, tail)) = t.split_once(':')
+        && label.split_whitespace().count() <= 3
+        && tail.chars().any(|c| c.is_ascii_digit())
+    {
+        let tail_dense: Vec<char> = tail.chars().filter(|c| !c.is_whitespace()).collect();
+        let tail_letters = tail_dense.iter().filter(|c| c.is_alphabetic()).count();
+        if !tail_dense.is_empty() && (tail_letters as f32) / (tail_dense.len() as f32) < 0.7 {
+            return false;
+        }
+    }
+
+    // A label and what it labels: a registry line, a board, an office. The giveaway is
+    // the colon in something that never ends as a sentence does. A sentence may carry a
+    // colon - it just also carries a full stop, which is what keeps this safe.
+    let ends_properly = t.ends_with('.') || t.ends_with('!') || t.ends_with('?') || t.ends_with('"') || t.ends_with('\u{201d}');
+    if t.contains(':') && !ends_properly {
+        return false;
+    }
+
+    // A short run with no sentence-ending punctuation and a comma in it: a salutation, a
+    // sign-off, a company and its city, a name with its title. Prose this short that
+    // ends properly is kept, which is the common case the floor below already allows.
+    if !ends_properly && words.len() <= 8 && t.contains(',') {
+        return false;
+    }
+
+    true
 }
 
 fn round(x: f32) -> f32 {

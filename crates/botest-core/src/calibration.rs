@@ -5,9 +5,67 @@ use std::collections::BTreeMap;
 use botest_features::Lang;
 use serde::{Deserialize, Serialize};
 
-use crate::Level;
+use crate::{Grade, Level};
 
 pub const PLACEHOLDER: &str = include_str!("../calibration/placeholder-0.json");
+
+/// Sentence marking cuts fitted after the shipped calibration was built.
+///
+/// The model's own `calibration.json` carries no `sentence_mark`, because the measurement
+/// that showed one cut is all the signal supports came after it was published, and editing
+/// a downloaded file would break the sha256 the manifest verifies it against. So the cuts
+/// live here, in a tracked file with the run that produced them written inside it, and are
+/// applied only to the calibration version they were fitted against. Any other calibration
+/// falls through to the previous behaviour untouched. They move into `calibration.json`
+/// itself at the next model release, and this file goes away.
+const SENTENCE_MARK: &str = include_str!("../calibration/sentence-mark-r12.json");
+
+/// Colour cuts for the text and its passages, fitted after the shipped calibration was
+/// built, for the same reason as `SENTENCE_MARK`: the downloaded `calibration.json` is
+/// sha256-verified and cannot be edited. Produced by `eval/levels/fit_colours.py` on the
+/// release binary's own scores; applied only to the calibration version named inside.
+const GRADE: &str = include_str!("../calibration/grade-r12.json");
+
+#[derive(Debug, Clone, Deserialize)]
+struct GradeFile {
+    for_calibration: String,
+    grade: BTreeMap<String, GradeCuts>,
+}
+
+/// Two cuts on `grade_score` (0-3): at or above `polished`, at or above `ai`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cuts {
+    pub polished: f32,
+    pub ai: f32,
+}
+
+impl Cuts {
+    pub fn grade(&self, score: f32) -> Grade {
+        if score >= self.ai {
+            Grade::Ai
+        } else if score >= self.polished {
+            Grade::Polished
+        } else {
+            Grade::Human
+        }
+    }
+}
+
+/// Separate cuts for a whole text and for a passage: a passage is short, and short text
+/// scores differently, so one set fitted on documents would misread passages.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GradeCuts {
+    pub text: Cuts,
+    pub passage: Cuts,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SentenceMarkFile {
+    for_calibration: String,
+    sentence_mark: BTreeMap<String, f32>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +115,38 @@ pub struct LangCalibration {
     /// λ in docs/scoring.md.
     pub model_weight: f32,
     pub thresholds: Thresholds,
+    /// Levels for a single sentence, when they differ from the document's.
+    ///
+    /// They should. `thresholds` is set by what the document may claim: at most 5% of
+    /// human documents reaching moderate. A document score is the mean of its sentences,
+    /// so a threshold tuned on documents marks far more than 5% of sentences, and with
+    /// the three levels within 0.05 of each other every marked sentence landed in `heavy`
+    /// and the three intensities on the page meant nothing. These are set from how often
+    /// each level marks a sentence of ordinary human prose: light 10%, moderate 5%,
+    /// heavy 1%. Absent, the document thresholds are used, so older calibrations load
+    /// unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentence_thresholds: Option<Thresholds>,
+    /// The one score at or above which a sentence is marked. Not three levels: one cut.
+    ///
+    /// Measured 2026-11-15 on fixtures/splice_ontopic, where the inserted passage shares
+    /// the host document's subject: generated sentences have a median score of 0.00867 and
+    /// human ones 0.00712, and the two distributions overlap almost completely. A gap
+    /// 0.0016 wide does not carry three intensities, and `sentence_thresholds` fitted at
+    /// the rule above produced three cuts within 0.00001 of each other in five of nine
+    /// languages. So a sentence is marked or it is not, and the number here is set by one
+    /// validation target: at most 1% of human validation sentences carry a mark. Fitted
+    /// on the validation split, never on a set a gate measures. On the frozen held-out
+    /// human set, four of nine languages meet that target and five exceed it. The
+    /// target is not a guarantee for unseen text or a measure of localisation recall.
+    ///
+    /// Absent, `sentence_thresholds` then `thresholds` decide, so older calibrations load
+    /// and behave exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentence_mark: Option<f32>,
+    /// Colour cuts on `grade_score`. Absent, no colour is given, only the score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<GradeCuts>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,13 +171,62 @@ impl Thresholds {
     }
 }
 
+impl LangCalibration {
+    /// The level of one sentence. With a single cut a sentence is marked or it is not,
+    /// because the measurement behind `sentence_mark` says the three intensities were
+    /// never there to report. Without one, the old order applies.
+    pub fn sentence_level(&self, score: f32) -> Level {
+        match self.sentence_mark {
+            Some(cut) if score >= cut => Level::Heavy,
+            Some(_) => Level::Clean,
+            None => self.sentence_thresholds.as_ref().unwrap_or(&self.thresholds).level(score),
+        }
+    }
+}
+
 impl Calibration {
+    /// Fill in `sentence_mark` from the tracked fit when this calibration is the one it was
+    /// fitted against and does not carry cuts of its own. A calibration that already has
+    /// them, or is a different version, is left exactly as it was.
+    fn apply_sentence_marks(&mut self) {
+        let f: SentenceMarkFile = match serde_json::from_str(SENTENCE_MARK) {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+        if self.version != f.for_calibration {
+            return;
+        }
+        for (lang, cal) in self.languages.iter_mut() {
+            if cal.sentence_mark.is_none() {
+                cal.sentence_mark = f.sentence_mark.get(lang).copied();
+            }
+        }
+    }
+
+    /// Fill in `grade` from the tracked fit, under the same rule as `apply_sentence_marks`.
+    fn apply_grade(&mut self) {
+        let f: GradeFile = match serde_json::from_str(GRADE) {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+        if self.version != f.for_calibration {
+            return;
+        }
+        for (lang, cal) in self.languages.iter_mut() {
+            if cal.grade.is_none() {
+                cal.grade = f.grade.get(lang).copied();
+            }
+        }
+    }
+
     pub fn placeholder() -> Calibration {
         serde_json::from_str(PLACEHOLDER).expect("embedded calibration parses")
     }
 
     pub fn from_json(s: &str) -> anyhow::Result<Calibration> {
-        let c: Calibration = serde_json::from_str(s)?;
+        let mut c: Calibration = serde_json::from_str(s)?;
+        c.apply_sentence_marks();
+        c.apply_grade();
         for (lang, l) in c.languages.iter().chain([(&"default".to_string(), &c.default)]) {
             let t = &l.thresholds;
             anyhow::ensure!(
@@ -95,6 +234,20 @@ impl Calibration {
                 "calibration {lang}: thresholds must satisfy 0 < light < moderate < heavy <= 1"
             );
             anyhow::ensure!(l.temperature > 0.0, "calibration {lang}: temperature must be positive");
+            if let Some(m) = l.sentence_mark {
+                anyhow::ensure!(
+                    0.0 < m && m <= 1.0,
+                    "calibration {lang}: sentence_mark must be in (0, 1]"
+                );
+            }
+            if let Some(g) = l.grade {
+                for (what, c) in [("text", g.text), ("passage", g.passage)] {
+                    anyhow::ensure!(
+                        0.0 <= c.polished && c.polished < c.ai && c.ai <= 3.0,
+                        "calibration {lang}: grade {what} cuts must satisfy 0 <= polished < ai <= 3"
+                    );
+                }
+            }
             anyhow::ensure!(
                 (0.0..=1.0).contains(&l.model_weight),
                 "calibration {lang}: model_weight must be in [0, 1]"

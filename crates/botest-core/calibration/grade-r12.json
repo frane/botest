@@ -1,0 +1,208 @@
+{
+ "for_calibration": "v1-r12-refit",
+ "fitted": "2026-11-20",
+ "rule": "two cuts per language and kind on grade_score, maximising balanced accuracy on half 0 of fixtures/levels with at most 3% of half-0 human rows coloured; passages scored on their own, from fixtures/levels and fixtures/levels_mixed",
+ "source": "fixtures/levels/*.jsonl scored by the release botest-eval --dump; # model=botest-v1-r12 @ 16e00b5ba595 calibration=v1-r12-refit",
+ "held_out": {
+  "de/passage": {
+   "balanced": 0.539,
+   "human_coloured": 0.033,
+   "polished_caught": 0.176,
+   "ai_red": 0.648
+  },
+  "de/text": {
+   "balanced": 0.764,
+   "human_coloured": 0.016,
+   "polished_caught": 0.593,
+   "ai_red": 0.833
+  },
+  "en/passage": {
+   "balanced": 0.554,
+   "human_coloured": 0.046,
+   "polished_caught": 0.212,
+   "ai_red": 0.64
+  },
+  "en/text": {
+   "balanced": 0.618,
+   "human_coloured": 0.042,
+   "polished_caught": 0.1,
+   "ai_red": 0.883
+  },
+  "es/passage": {
+   "balanced": 0.645,
+   "human_coloured": 0.032,
+   "polished_caught": 0.396,
+   "ai_red": 0.666
+  },
+  "es/text": {
+   "balanced": 0.745,
+   "human_coloured": 0.016,
+   "polished_caught": 0.511,
+   "ai_red": 0.813
+  },
+  "fr/passage": {
+   "balanced": 0.653,
+   "human_coloured": 0.029,
+   "polished_caught": 0.576,
+   "ai_red": 0.628
+  },
+  "fr/text": {
+   "balanced": 0.762,
+   "human_coloured": 0.02,
+   "polished_caught": 0.6,
+   "ai_red": 0.798
+  },
+  "it/passage": {
+   "balanced": 0.571,
+   "human_coloured": 0.029,
+   "polished_caught": 0.269,
+   "ai_red": 0.615
+  },
+  "it/text": {
+   "balanced": 0.716,
+   "human_coloured": 0.019,
+   "polished_caught": 0.439,
+   "ai_red": 0.832
+  },
+  "nl/passage": {
+   "balanced": 0.651,
+   "human_coloured": 0.047,
+   "polished_caught": 0.358,
+   "ai_red": 0.694
+  },
+  "nl/text": {
+   "balanced": 0.734,
+   "human_coloured": 0.039,
+   "polished_caught": 0.538,
+   "ai_red": 0.752
+  },
+  "pl/passage": {
+   "balanced": 0.512,
+   "human_coloured": 0.015,
+   "polished_caught": 0.096,
+   "ai_red": 0.536
+  },
+  "pl/text": {
+   "balanced": 0.748,
+   "human_coloured": 0.017,
+   "polished_caught": 0.688,
+   "ai_red": 0.736
+  },
+  "pt/passage": {
+   "balanced": 0.66,
+   "human_coloured": 0.037,
+   "polished_caught": 0.47,
+   "ai_red": 0.711
+  },
+  "pt/text": {
+   "balanced": 0.724,
+   "human_coloured": 0.027,
+   "polished_caught": 0.522,
+   "ai_red": 0.827
+  },
+  "tr/passage": {
+   "balanced": 0.639,
+   "human_coloured": 0.052,
+   "polished_caught": 0.495,
+   "ai_red": 0.634
+  },
+  "tr/text": {
+   "balanced": 0.75,
+   "human_coloured": 0.035,
+   "polished_caught": 0.559,
+   "ai_red": 0.839
+  }
+ },
+ "grade": {
+  "de": {
+   "text": {
+    "polished": 0.139089,
+    "ai": 2.611719
+   },
+   "passage": {
+    "polished": 2.058475,
+    "ai": 2.072825
+   }
+  },
+  "en": {
+   "text": {
+    "polished": 2.912572,
+    "ai": 2.914619
+   },
+   "passage": {
+    "polished": 1.416904,
+    "ai": 2.084192
+   }
+  },
+  "es": {
+   "text": {
+    "polished": 0.07017,
+    "ai": 2.914605
+   },
+   "passage": {
+    "polished": 0.269071,
+    "ai": 1.720222
+   }
+  },
+  "fr": {
+   "text": {
+    "polished": 0.05409,
+    "ai": 2.918804
+   },
+   "passage": {
+    "polished": 0.092472,
+    "ai": 1.137381
+   }
+  },
+  "it": {
+   "text": {
+    "polished": 0.052661,
+    "ai": 1.464085
+   },
+   "passage": {
+    "polished": 0.481738,
+    "ai": 1.63227
+   }
+  },
+  "nl": {
+   "text": {
+    "polished": 0.053956,
+    "ai": 2.694564
+   },
+   "passage": {
+    "polished": 0.195389,
+    "ai": 1.385282
+   }
+  },
+  "pl": {
+   "text": {
+    "polished": 0.054346,
+    "ai": 1.861491
+   },
+   "passage": {
+    "polished": 2.918035,
+    "ai": 2.918816
+   }
+  },
+  "pt": {
+   "text": {
+    "polished": 0.042179,
+    "ai": 1.320545
+   },
+   "passage": {
+    "polished": 0.067237,
+    "ai": 1.324559
+   }
+  },
+  "tr": {
+   "text": {
+    "polished": 0.05081,
+    "ai": 1.41149
+   },
+   "passage": {
+    "polished": 0.05728,
+    "ai": 1.426114
+   }
+  }
+ }
+}

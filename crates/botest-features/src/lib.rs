@@ -110,22 +110,23 @@ impl Analyzer {
         }
     }
 
-    /// Guess the language from stop-word counts. None when the evidence is thin.
+    /// Guess the language of a text. `None` when the evidence is thin, which the caller
+    /// turns into a refusal rather than a guess.
+    ///
+    /// This used to count stop words from the rule files, which meant a language could
+    /// only be recognised if somebody had written a full rule set for it. Only English
+    /// and German have one, so Spanish text came back as unidentified even once Spanish
+    /// passed its gates and shipped - the detector refused to judge a language it had
+    /// been trained on and calibrated for. Detection is a separate question from having
+    /// word lists, so it is now a separate implementation.
     pub fn guess_lang(&self, text: &str) -> Option<Lang> {
-        use unicode_segmentation::UnicodeSegmentation;
-        let toks: Vec<String> = text.unicode_words().take(1000).map(rules::normalize_word).collect();
-        let mut scores: Vec<(usize, &str)> = self
-            .rules
-            .iter()
-            .map(|(k, r)| (toks.iter().filter(|t| r.meta.stopwords.iter().any(|s| s == *t)).count(), k.as_str()))
-            .collect();
-        scores.sort_by_key(|s| std::cmp::Reverse(s.0));
-        match scores.as_slice() {
-            [(best, lang), rest @ ..] if *best >= 3 && rest.first().is_none_or(|(second, _)| best >= &(second * 2)) => {
-                Some(Lang::new(lang))
-            }
-            _ => None,
+        let info = whatlang::detect(text)?;
+        // An unreliable verdict is no verdict. Scoring a text as the wrong language is
+        // worse than declining it: the score would look ordinary and mean nothing.
+        if !info.is_reliable() {
+            return None;
         }
+        Some(Lang::new(iso_639_1(info.lang())))
     }
 
     pub fn analyze(&self, text: &str, lang: &Lang, format: Format) -> FeatureReport {
@@ -142,6 +143,101 @@ impl Analyzer {
             units: doc.units,
             sentences: doc.sentences,
             hits,
+        }
+    }
+}
+
+/// The two-letter code for a detected language.
+///
+/// whatlang reports ISO 639-3 (`spa`, `deu`); calibrations, model manifests and the
+/// `--lang` flag all speak ISO 639-1 (`es`, `de`). Only the mapping is here, so an
+/// unmapped language keeps its three-letter code and is refused by name rather than
+/// silently treated as some other language.
+fn iso_639_1(l: whatlang::Lang) -> &'static str {
+    use whatlang::Lang as W;
+    match l {
+        W::Ara => "ar",
+        W::Ces => "cs",
+        W::Cmn => "zh",
+        W::Dan => "da",
+        W::Deu => "de",
+        W::Ell => "el",
+        W::Eng => "en",
+        W::Fin => "fi",
+        W::Fra => "fr",
+        W::Heb => "he",
+        W::Hin => "hi",
+        W::Hun => "hu",
+        W::Ind => "id",
+        W::Ita => "it",
+        W::Jpn => "ja",
+        W::Kor => "ko",
+        W::Nld => "nl",
+        W::Nob => "nb",
+        W::Pol => "pl",
+        W::Por => "pt",
+        W::Ron => "ro",
+        W::Rus => "ru",
+        W::Spa => "es",
+        W::Swe => "sv",
+        W::Tur => "tr",
+        W::Ukr => "uk",
+        W::Vie => "vi",
+        other => other.code(),
+    }
+}
+
+#[cfg(test)]
+mod guess_tests {
+    use super::*;
+
+    /// Detection has to reach every language the model is calibrated for, or "supported"
+    /// means nothing: a reader pasting Spanish was told their language could not be
+    /// identified while Spanish was passing its gates.
+    #[test]
+    fn it_recognises_the_languages_this_model_covers() {
+        let a = Analyzer::new().unwrap();
+        let cases = [
+            (
+                "en",
+                "I left the house at six in the morning and walked along the canal to the station, where the train was already late and the platform was full of people waiting.",
+            ),
+            (
+                "de",
+                "Ich habe das Haus um sechs Uhr morgens verlassen und bin den Kanal entlang zum Bahnhof gegangen, wo der Zug schon Verspätung hatte und der Bahnsteig voller Menschen war.",
+            ),
+            (
+                "es",
+                "Salí de casa a las seis de la mañana y caminé por el canal hasta la estación, donde el tren ya llegaba tarde y el andén estaba lleno de gente esperando.",
+            ),
+            (
+                "fr",
+                "Je suis sorti de la maison à six heures du matin et j'ai marché le long du canal jusqu'à la gare, où le train était déjà en retard et le quai était plein de monde.",
+            ),
+            (
+                "pt",
+                "Saí de casa às seis da manhã e caminhei ao longo do canal até à estação, onde o trem já estava atrasado e a plataforma estava cheia de gente à espera.",
+            ),
+            (
+                "ru",
+                "Я вышел из дома в шесть часов утра и пошёл вдоль канала к вокзалу, где поезд уже опаздывал, а платформа была полна людей, которые ждали.",
+            ),
+            (
+                "ja",
+                "私は朝六時に家を出て、運河沿いを歩いて駅まで向かいました。電車はすでに遅れていて、ホームは待っている人でいっぱいでした。",
+            ),
+        ];
+        for (want, text) in cases {
+            assert_eq!(a.guess_lang(text).map(|l| l.as_str().to_string()), Some(want.to_string()), "{text}");
+        }
+    }
+
+    /// The refusal this project needs: no evidence means no language, not English.
+    #[test]
+    fn it_declines_rather_than_defaulting() {
+        let a = Analyzer::new().unwrap();
+        for text in ["", "   ", "123 456 789", "!!! ??? ..."] {
+            assert_eq!(a.guess_lang(text), None, "{text:?} should not be identified");
         }
     }
 }

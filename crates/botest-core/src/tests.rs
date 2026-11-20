@@ -69,8 +69,8 @@ fn uncalibrated_language_gets_no_verdict() {
     assert_eq!(r.doc.confidence, None);
     assert!(r.spans.is_empty());
     assert!(!r.calibration.calibrated);
-    assert_eq!(r.doc.reason.as_deref(), Some("Only English is supported in this version. No assessment."));
-    assert!(r.notes.iter().any(|n| n.contains("Only English is supported")));
+    assert_eq!(r.doc.reason.as_deref(), Some("This version does not assess German. Supported: English."));
+    assert!(r.notes.iter().any(|n| n.contains("does not assess German")));
     let j: serde_json::Value = serde_json::to_value(&r).unwrap();
     assert_eq!(j["doc"]["level"], serde_json::Value::Null);
     assert_eq!(j["doc"]["score"], serde_json::Value::Null);
@@ -191,7 +191,7 @@ fn unsupported_language_is_refused_before_the_model_runs() {
     let r = e.score(LONG_CLEAN, &Options { lang: Some(Lang::new("fr")), format: Format::Plain }).unwrap();
     assert!(!r.doc.assessable);
     assert_eq!(r.doc.level, None);
-    assert_eq!(r.doc.reason.as_deref(), Some("Only English is supported in this version. No assessment."));
+    assert_eq!(r.doc.reason.as_deref(), Some("This version does not assess French. Supported: English."));
 }
 
 #[test]
@@ -237,4 +237,97 @@ fn surface_attacks_are_normalised_and_offsets_still_point_into_the_input() {
         v
     };
     assert_eq!(fams(&r), fams(&clean));
+}
+
+/// The one line a reader gets when their language is not assessed. Three supported
+/// languages is about to be the ordinary case, and "English and German and Spanish" is
+/// not a sentence anybody wrote on purpose.
+#[test]
+fn the_refusal_names_the_language_and_lists_the_supported_ones() {
+    let mut c = Calibration::placeholder();
+    for code in ["en", "de", "es"] {
+        let mut l = c.languages.get(code).cloned().unwrap_or_else(|| c.default.clone());
+        l.calibrated = true;
+        c.languages.insert(code.to_string(), l);
+    }
+    let e = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), c);
+
+    let r = e.score(LONG_CLEAN, &Options { lang: Some(Lang::new("ja")), format: Format::Plain }).unwrap();
+    assert_eq!(
+        r.doc.reason.as_deref(),
+        Some("This version does not assess Japanese. Supported: English, German and Spanish.")
+    );
+
+    // A language with no English name in the table is named by its code rather than by
+    // a guess at what it is called.
+    let r = e.score(LONG_CLEAN, &Options { lang: Some(Lang::new("gsw")), format: Format::Plain }).unwrap();
+    assert_eq!(
+        r.doc.reason.as_deref(),
+        Some("This version does not assess this language (gsw). Supported: English, German and Spanish.")
+    );
+}
+
+/// With one language calibrated the list is one name and takes no comma, and with two it
+/// takes "and" without one either.
+#[test]
+fn the_supported_list_reads_as_a_sentence_at_every_length() {
+    for (codes, expected) in [
+        (vec!["en"], "Supported: English."),
+        (vec!["en", "de"], "Supported: English and German."),
+        (vec!["en", "de", "fr", "es"], "Supported: English, French, German and Spanish."),
+    ] {
+        let mut c = Calibration::placeholder();
+        for code in &codes {
+            let mut l = c.languages.get(*code).cloned().unwrap_or_else(|| c.default.clone());
+            l.calibrated = true;
+            c.languages.insert(code.to_string(), l);
+        }
+        let e = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ConstantScorer::new(10.0))), c);
+        let r = e.score(LONG_CLEAN, &Options { lang: Some(Lang::new("ja")), format: Format::Plain }).unwrap();
+        let reason = r.doc.reason.unwrap();
+        assert!(reason.ends_with(expected), "{codes:?} gave {reason:?}");
+    }
+}
+
+/// The window marked a fax number as strongly machine-written, and it was right to by
+/// its own rules: the segment was long enough to score, so it was scored. These are the
+/// lines from the email that found it.
+#[test]
+fn the_furniture_around_a_message_is_not_prose() {
+    for line in [
+        "---------- Forwarded message ---------",
+        "From: <barbaros.renda@mercedes-benz.com>",
+        "Von: Julia Bandov <julia@offbyte.com>",
+        "Date: Thu 12. Nov 2026 at 12:18",
+        "Betreff: AW: Fahrzeugreservierung smart #5",
+        "Telefon: +49 (0)30 3901 7438",
+        "Fax: +49 (0)30 3901 7193",
+        "Mobil: +49 176 30922580",
+        "E-Mail: barbaros.renda@mercedes-benz.com",
+        "10587 Berlin",
+        "Mercedes-Benz AG, Stuttgart, Germany",
+        "Guten Abend liebe Frau Bandov,",
+    ] {
+        assert!(!super::is_prose(line), "should not be judged: {line}");
+    }
+}
+
+/// And the other half, which matters more: the sentences around that furniture are the
+/// thing the product is for, and a filter that eats them is worse than no filter.
+#[test]
+fn what_somebody_actually_wrote_still_is() {
+    for line in [
+        "wir haben die Kennzeichen leider erst heute Morgen erhalten.",
+        "Die finale Aufbereitung Ihres Fahrzeugs erfolgt morgen im Laufe des Tages.",
+        "Als frühesten Übergabetermin kann ich Ihnen somit Montag anbieten.",
+        "Gerne zwischen 12 und 16 Uhr ?",
+        "Wäre es möglich, die Übergabe noch diese Woche zu organisieren?",
+        // A sentence may carry an address or a link without being a contact line.
+        "Schreiben Sie mir bitte an barbaros.renda@mercedes-benz.com, sobald der Termin feststeht.",
+        // A colon in a sentence is not a label, and the tail decides it.
+        "Es gilt eine einfache Regel: wir halten die internen Abläufe ein.",
+        "In Irland sind die Büros von Mediengruppen durchsucht worden.",
+    ] {
+        assert!(super::is_prose(line), "should still be judged: {line}");
+    }
 }

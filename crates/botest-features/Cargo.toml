@@ -15,6 +15,7 @@ regex.workspace = true
 unicode-segmentation.workspace = true
 unicode-normalization.workspace = true
 pulldown-cmark.workspace = true
+whatlang = { version = "0.18.0", default-features = false }
 
 [dev-dependencies]
 proptest.workspace = true

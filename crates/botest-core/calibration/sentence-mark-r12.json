@@ -1,0 +1,131 @@
+{
+  "for_calibration": "v1-r12-refit",
+  "fitted": "2026-11-15",
+  "rule": "at most 1% of human validation sentences carry a mark",
+  "source": "training/runs/v1/chat/val_human_sample.jsonl, 4050 human documents of the nine shipped languages, 25535 judged sentences, scored through the release botest-eval with --dump-data-sentences",
+  "why_one_cut": "On fixtures/splice_ontopic the generated and human sentence score distributions overlap almost completely (medians 0.00867 and 0.00712, 945 and 2229 sentences, localisation AUROC 0.629 against a 0.85 bar). A gap that width does not carry three intensities: sentence_thresholds fitted at light 10% / moderate 5% / heavy 1% put the three cuts within 0.00001 of each other in five of nine languages. One cut, one stated budget.",
+  "human_sentences_marked_before": {
+    "de": 0.026,
+    "en": 0.012,
+    "es": 0.024,
+    "fr": 0.056,
+    "it": 0.081,
+    "nl": 0.018,
+    "pl": 0.036,
+    "pt": 0.02,
+    "tr": 0.036
+  },
+  "sentence_mark": {
+    "de": 0.028167,
+    "en": 0.226844,
+    "es": 0.002986,
+    "fr": 0.000853,
+    "it": 0.001226,
+    "nl": 0.008602,
+    "pl": 0.01271,
+    "pt": 0.002695,
+    "tr": 0.007756
+  },
+  "verified_on_heldout_2026_11_15": {
+    "what": "1350 frozen held-out human documents, 150 per language, 9195 judged sentences, which the fit never saw",
+    "human_sentences_marked_before": 0.044,
+    "human_sentences_marked_after": 0.016,
+    "per_language_after": {
+      "de": 0.006,
+      "en": 0.038,
+      "es": 0.007,
+      "fr": 0.018,
+      "it": 0.005,
+      "nl": 0.006,
+      "pl": 0.027,
+      "pt": 0.019,
+      "tr": 0.013
+    },
+    "honest_result": "Four of nine languages meet the 1% budget on held-out data: German (0.6%), Spanish (0.7%), Italian (0.5%) and Dutch (0.6%). Five exceed it: English (3.8%), French (1.8%), Polish (2.7%), Portuguese (1.9%) and Turkish (1.3%). The cuts are left as fitted on validation rather than re-cut on the held-out set. This human-only evaluation measures false marks; it does not establish generated-sentence recall or mixed-authorship localisation.",
+    "raw_counts_marked_of_judged_sentences": {
+      "de": [
+        8,
+        1309
+      ],
+      "en": [
+        47,
+        1244
+      ],
+      "es": [
+        7,
+        1026
+      ],
+      "fr": [
+        21,
+        1182
+      ],
+      "it": [
+        4,
+        772
+      ],
+      "nl": [
+        5,
+        799
+      ],
+      "pl": [
+        26,
+        960
+      ],
+      "pt": [
+        14,
+        728
+      ],
+      "tr": [
+        15,
+        1175
+      ],
+      "ALL": [
+        147,
+        9195
+      ]
+    },
+    "raw_counts_before": {
+      "de": [
+        34,
+        1309
+      ],
+      "en": [
+        53,
+        1244
+      ],
+      "es": [
+        23,
+        1026
+      ],
+      "fr": [
+        74,
+        1182
+      ],
+      "it": [
+        89,
+        772
+      ],
+      "nl": [
+        11,
+        799
+      ],
+      "pl": [
+        45,
+        960
+      ],
+      "pt": [
+        17,
+        728
+      ],
+      "tr": [
+        55,
+        1175
+      ],
+      "ALL": [
+        401,
+        9195
+      ]
+    },
+    "sample": "150 human documents per language, seed 11; en from training/runs/v1/heldout/test.jsonl, the rest from training/runs/v1/lang/<L>/heldout/test.jsonl"
+  }
+}
