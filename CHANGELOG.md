@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- A three-colour grade for the whole text and for passages, in all nine languages: none
+  (human, touched or lightly edited), orange (polished: a model reworked 20% or more of the
+  words) and red (generated). The report gains `doc.grade_score` (the head's mean expected
+  level, 0-3, unsquashed), `doc.grade`, `doc.ai_share` and `doc.polished_share` (words in
+  red and orange passages), and `passages[]`: runs of three to five sentences inside a
+  paragraph, each scored on its own, with byte offsets and a grade. Cuts are fitted per
+  language on half of held-out groups (`eval/levels/fit_colours.py`, at most 3% of human
+  rows coloured) and apply to `v1-r12-refit` only (`calibration/grade-r12.json`). Held
+  out: whole texts are right 66-77% balanced over the three colours against 33% chance,
+  generated text red 76-92%, polished caught 27-69% (English lowest), human or lightly
+  edited coloured 2.4-6.9%. On held-out texts with a generated run inside a human text or
+  the reverse (`eval/levels/build_mixed.py`), 67% of generated passages get a colour and
+  3.5-4.2% of human ones do; the AI share reads low (21% shown where 34% is true). A text
+  is never graded cleaner than its passages (red when red passages hold half its words):
+  red on texts 75% or more generated rose from 56% to 77% (`eval/levels/text_check.py`).
+  Grading passages from the full-document pass instead was measured and rejected: it
+  matches a whole-text verdict but separates generated from human passages worse (AUROC
+  0.83 against 0.90 scored alone) and colours half the human passages inside generated
+  text. Light edits stay uncoloured: the model reads them as human. Test sets are rebuilt
+  from the held-out splits by `eval/levels/build_fixture.py` and `build_mixed.py` (fixed
+  seeds) and are not committed.
+- Round 15 trained on passages instead of sentences (same-subject generated passages of 2-8 sentences, and short single-label crops) and missed its main bar: sliding-window passage marking 0.862 against round 12's 0.865, needing 0.90. Round 12 keeps shipping; the record is `eval/PREREGISTERED_R15.md`, the measurements `eval/chunk/`, the fixture is rebuilt by `eval/chunk/build_mirror.py`.
+
+- Rounds 13 and 14 tried to make sentence marking follow co-written text: round 13 with
+  same-topic training splices, round 14 with mmBERT-base on round 12's data. Neither moved
+  localisation (`eval/PREREGISTERED_R13.md`, `eval/PREREGISTERED_R14.md`); round 12 keeps
+  shipping. Marking finds model-written passages (0.85 on same-topic inserted passages), not
+  light polishing of single sentences. `train.py --max-hours` stops and saves before a job
+  timeout; `launch_round.sh` passes `BOTEST_BASE`.
+
 - Renamed to **botest** (formerly bloat-clearing). Crates, binary, environment
   variables (`BOTEST_*`), the model cache directory and the MCP server name all
   follow. Older commit messages and evaluation files keep the former name where it
