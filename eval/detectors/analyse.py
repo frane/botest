@@ -95,7 +95,7 @@ def ours_localisation(md: Path) -> tuple[str, str]:
 def ours(path: Path) -> tuple[list[float], list[float]]:
     pos, neg = [], []
     with path.open() as f:
-        for r in csv.DictReader(f):
+        for r in csv.DictReader(line for line in f if not line.startswith("#")):
             if not r["score"]:
                 continue
             (neg if r["label"] == "human" else pos).append(float(r["score"]))

@@ -1,21 +1,54 @@
 # Held-out evaluation
 
-The numbers that count. Nothing in this set was available to training:
+The numbers that count. Nothing in these sets was available to training: the generators
+are families that produced no training data, the prompt wording never appears in
+training, and every human row is dated before 2022 except where a source says otherwise.
 
-- generators: 12 model families and versions that produced no training data
-  (GPT-OSS, Llama 4, Qwen 3.6, Kimi K2.6, MiniMax M2.7, GLM 5.2, Hunyuan 3,
-  Step 3.5, MiMo, Apertus 70B, Gemma 3, Phi-4)
-- prompts: instruction wording that never appears in training, and mirrors that
-  continue an opening instead of restating a passage
-- human text: arXiv abstracts and Stack Exchange posts, both verified pre-2022 per
-  row, plus essay-mill prose whose dates cannot be verified (see training/DATING.md)
+Model: **round 9**, mmBERT-small with a four-level token head, f32 through the shipped
+Rust path. Ten languages ship; Japanese, Chinese and Russian were measured, failed, and
+ship as not supported. Reproduce with:
 
-Model: round 7, mmBERT-small with a four-level token head, f32 through the shipped Rust
-path. Round 6 was measured on the same sets and is not shipped: it removed the
-penalty that surface attacks used to cost (eval/ATTACKED.md) and missed its
-pre-registered clean bar by 0.3 points doing it. Reproduce either with:
+    eval/gates_langs.sh training/runs/v1/r9/model    # every language, its own frozen set
+    eval/round.sh r9                                 # English clean and attacked
 
-    eval/round.sh r7        # clean and attacked sets, tables and operating point
+Each language is measured on its own frozen held-out set, never a shared one. English is
+the exception: it keeps the shared set so it stays comparable with rounds 4 to 7.
+
+## Every shipping language
+
+| lang | documents (generated / human) | document AUROC | generated caught | worst dated domain |
+|---|---|---|---|---|
+| en | 1758 / 4500 | 0.988 | 97.7% | 4.9% (technical) |
+| de | 362 / 7497 | 0.965 | 90.1% | 3.3% (literary) |
+| es | 487 / 8999 | 0.945 | 86.9% | 1.4% (literary) |
+| fr | 371 / 7498 | 0.938 | 87.9% | 3.2% (literary) |
+| it | 362 / 5995 | 0.939 | 84.0% | 2.8% (literary) |
+| nl | 369 / 5998 | 0.924 | 83.5% | 4.0% (web) |
+| pl | 356 / 4495 | 0.944 | 87.6% | 3.7% (web) |
+| pt | 350 / 7482 | 0.926 | 86.6% | 3.0% (web) |
+| tr | 357 / 4500 | 0.930 | 82.9% | 2.5% (web) |
+| id | 374 / 4499 | 0.936 | 87.4% | 2.9% (web) |
+
+"Worst dated domain" is the highest false-positive rate of any human domain whose rows
+can be dated per row, named, and never averaged with the others - an average hides the
+domain that is failing. English essay-mill prose is reported separately at 12.9% and
+excluded from the bar, because those rows cannot be dated and a flag on undated human
+text may be a true positive (training/DATING.md).
+
+## What it does not say
+
+- **Human text a model edited is caught far less often**, and the lighter the edit the
+  less often: 6.5% under a tenth of the words changed, 26.4% at 30-50%, 68.6% above half.
+  Round 9 added 24,000 lightly edited documents and the number did not move. A document
+  whose author wrote nine words in ten carries little to find.
+- **Casual and correspondence registers are unmeasured.** Every human document here is a
+  published document - encyclopaedia, news, legal, forum answers, literary. A social post
+  or an email is neither, and both are missed. That work is in progress and is not
+  claimed here.
+- The held-out generators are open-weights families; closed frontier models appear in
+  training and are not part of these numbers.
+- Three languages fail and say so rather than guessing: Japanese 0.909, Chinese 0.859,
+  Russian 0.678. The split is by writing system, not by how much data each had.
 
 ## What it says, against the repository fixtures
 

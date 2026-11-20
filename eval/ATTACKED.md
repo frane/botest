@@ -22,6 +22,59 @@ eval/round.sh r5      # or any round with a model in training/runs/v1/<round>/mo
 That writes `eval/runs/<round>/{clean,attacked}.{md,csv}` and prints the table below
 from the two CSV files via `eval/tpr_at_fpr.py`.
 
+## Round 9, ten languages
+
+Round 7 and before were measured in English only. Five of the ten shipping languages had
+no attacked set at all until 2026-10-06, so a robustness claim covering them would have
+been a claim about one language with nine more implied. These are every language's own
+frozen attacked set, built by `make_attacked_heldout.py` with a per-language seed, and
+each is read at that language's own operating point.
+
+English, on the shared frozen set:
+
+| set | documents (generated / human) | TPR | FPR |
+|---|---|---|---|
+| clean | 1755 / 4500 | 0.970 | 0.050 |
+| attacked | 1737 / 4500 | 0.969 | 0.049 |
+
+Per attack, which no round before this could show. The pooled figure hid that the
+synonym swap leaves 80% of the documents it is chosen for byte-identical, so a row equal
+to the clean number could mean "survived" or "was never attacked":
+
+| attack | TPR | FPR |
+|---|---|---|
+| typos | 0.974 | 0.051 |
+| invisible characters | 0.975 | 0.061 |
+| whitespace | 0.970 | 0.050 |
+| synonym swap | 0.968 | 0.047 |
+| homoglyphs | 0.967 | 0.046 |
+
+The other languages, clean against attacked at each one's shipped threshold:
+
+| lang | attacked documents | clean caught | attacked caught | change | human flagged, attacked |
+|---|---|---|---|---|---|
+| de | 362 | 90.1% | 90.1% | +0.0pp | 3.5% |
+| es | 487 | 86.9% | 87.1% | +0.2pp | 1.6% |
+| fr | 371 | 87.9% | 88.7% | +0.8pp | 3.1% |
+| it | 362 | 84.0% | 84.5% | +0.6pp | 3.6% |
+| nl | 369 | 83.5% | 83.7% | +0.3pp | 4.4% |
+| pl | 356 | 87.6% | 87.1% | -0.6pp | 3.9% |
+| pt | 350 | 86.6% | 86.6% | +0.0pp | 3.1% |
+| tr | 357 | 82.9% | 83.5% | +0.6pp | 2.3% |
+
+Nothing moves more than 0.8 points in either direction, and human text stays inside the
+5% bar on the attacked sets as well as the clean ones. Surface attacks cost this detector
+nothing, in nine languages rather than one.
+
+**What these numbers do not cover outside English.** The synonym list is 33 English pairs,
+so that attack never fires in another language; the homoglyph map substitutes Cyrillic
+look-alikes for Latin letters, which works on Latin script but would barely touch Cyrillic
+or Japanese. A non-English row here is four of five attack types, not five.
+`make_attacked_heldout.py` prints how many documents each attack left byte-identical -
+712 to 1,000 per language - so a row matching the clean number can be read honestly.
+
+**Indonesian is still scoring** and will be added when it finishes rather than estimated.
+
 ## Round 5
 
 Threshold at 5% false positives on clean human held-out: score 0.258.
