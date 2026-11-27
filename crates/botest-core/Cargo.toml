@@ -3,6 +3,7 @@ name = "botest-core"
 description = "Scoring core for botest: scorer trait, aggregation, calibration, fusion."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

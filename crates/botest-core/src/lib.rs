@@ -496,11 +496,8 @@ impl Engine {
                 None => feat,
             };
             let agg = raw.as_ref().and_then(|p| {
-                let mut inside: Vec<f32> = p
-                    .iter()
-                    .filter(|(a, b, _)| (a + b) / 2 >= s.start && (a + b) / 2 < s.end)
-                    .map(|x| x.2)
-                    .collect();
+                let mut inside: Vec<f32> =
+                    p.iter().filter(|(a, b, _)| (a + b) / 2 >= s.start && (a + b) / 2 < s.end).map(|x| x.2).collect();
                 if inside.is_empty() {
                     return None;
                 }
@@ -544,9 +541,9 @@ impl Engine {
 
         // Grade: the head's mean expected level over every token, 0 (untouched) to 3
         // (generated), unsquashed by the temperature, so the middle survives.
-        let grade_score: Option<f32> = raw.as_ref().and_then(|p| {
-            (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32)
-        });
+        let grade_score: Option<f32> = raw
+            .as_ref()
+            .and_then(|p| (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32));
         let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
 
         // Passages: the judged sentences of each paragraph in runs of about four (three to
@@ -580,7 +577,13 @@ impl Engine {
                         return None;
                     }
                     let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
-                    Some(PassageOut { start: a, end: b, words, grade_score: g, grade: cal.grade.map(|c| c.passage.grade(g)) })
+                    Some(PassageOut {
+                        start: a,
+                        end: b,
+                        words,
+                        grade_score: g,
+                        grade: cal.grade.map(|c| c.passage.grade(g)),
+                    })
                 })
                 .collect(),
             _ => vec![],
@@ -618,12 +621,7 @@ impl Engine {
                     return None;
                 }
                 let score = ss.iter().map(|s| s.score * s.words as f32).sum::<f32>() / w as f32;
-                Some(ParagraphOut {
-                    start: u.start,
-                    end: u.end,
-                    score: round(score),
-                    level: cal.sentence_level(score),
-                })
+                Some(ParagraphOut { start: u.start, end: u.end, score: round(score), level: cal.sentence_level(score) })
             })
             .collect();
 
@@ -815,10 +813,43 @@ fn is_prose(segment: &str) -> bool {
     // beats a clever rule here: these are the exact strings mail clients emit, and a
     // line that opens with one is never a sentence somebody wrote.
     const HEADER_KEYS: &[&str] = &[
-        "from:", "to:", "cc:", "bcc:", "subject:", "date:", "sent:", "reply-to:", "forwarded message",
-        "von:", "an:", "betreff:", "gesendet:", "kopie:", "de:", "para:", "asunto:", "fecha:", "enviado:",
-        "da:", "a:", "oggetto:", "data:", "inviato:", "objet:", "envoyé:", "aan:", "onderwerp:", "verzonden:",
-        "kimden:", "kime:", "konu:", "tarih:", "od:", "do:", "temat:", "wysłano:",
+        "from:",
+        "to:",
+        "cc:",
+        "bcc:",
+        "subject:",
+        "date:",
+        "sent:",
+        "reply-to:",
+        "forwarded message",
+        "von:",
+        "an:",
+        "betreff:",
+        "gesendet:",
+        "kopie:",
+        "de:",
+        "para:",
+        "asunto:",
+        "fecha:",
+        "enviado:",
+        "da:",
+        "a:",
+        "oggetto:",
+        "data:",
+        "inviato:",
+        "objet:",
+        "envoyé:",
+        "aan:",
+        "onderwerp:",
+        "verzonden:",
+        "kimden:",
+        "kime:",
+        "konu:",
+        "tarih:",
+        "od:",
+        "do:",
+        "temat:",
+        "wysłano:",
     ];
     let lower = t.to_lowercase();
     if HEADER_KEYS.iter().any(|k| lower.starts_with(k)) {
@@ -847,7 +878,8 @@ fn is_prose(segment: &str) -> bool {
     // An address or a link, standing on its own. A sentence that happens to mention one
     // keeps its other words, so what is tested is what is left when the address is
     // taken out: a contact line is nothing else.
-    let has_contact = t.contains('@') || lower.contains("http://") || lower.contains("https://") || lower.contains("www.");
+    let has_contact =
+        t.contains('@') || lower.contains("http://") || lower.contains("https://") || lower.contains("www.");
     if has_contact {
         let rest = words
             .iter()
@@ -878,7 +910,8 @@ fn is_prose(segment: &str) -> bool {
     // A label and what it labels: a registry line, a board, an office. The giveaway is
     // the colon in something that never ends as a sentence does. A sentence may carry a
     // colon - it just also carries a full stop, which is what keeps this safe.
-    let ends_properly = t.ends_with('.') || t.ends_with('!') || t.ends_with('?') || t.ends_with('"') || t.ends_with('\u{201d}');
+    let ends_properly =
+        t.ends_with('.') || t.ends_with('!') || t.ends_with('?') || t.ends_with('"') || t.ends_with('\u{201d}');
     if t.contains(':') && !ends_properly {
         return false;
     }

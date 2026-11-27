@@ -435,7 +435,11 @@ fn main() -> anyhow::Result<()> {
                 r.doc.grade_score.map(|s| format!("{s:.6}")).unwrap_or_default(),
                 // In-context passages as start:end:words:grade_score (byte offsets), so
                 // passage cuts can be fitted and checked against known generated spans.
-                r.passages.iter().map(|p| format!("{}:{}:{}:{:.4}", p.start, p.end, p.words, p.grade_score)).collect::<Vec<_>>().join(";")
+                r.passages
+                    .iter()
+                    .map(|p| format!("{}:{}:{}:{:.4}", p.start, p.end, p.words, p.grade_score))
+                    .collect::<Vec<_>>()
+                    .join(";")
             )?;
         }
         if let Some(f) = sdump.as_mut() {
@@ -762,7 +766,10 @@ fn main() -> anyhow::Result<()> {
             Some(p) => {
                 let mut f = std::io::BufWriter::new(std::fs::File::create(p)?);
                 writeln!(f, "# model={model_name} calibration={}", engine.calibration().version)?;
-                writeln!(f, "id,lang,direction,inside_span,score,tokens,mean_logit,max_logit,top3_logit,share_positive")?;
+                writeln!(
+                    f,
+                    "id,lang,direction,inside_span,score,tokens,mean_logit,max_logit,top3_logit,share_positive"
+                )?;
                 Some(f)
             }
             None => None,
