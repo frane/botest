@@ -23,8 +23,9 @@ const SENTENCE_MARK: &str = include_str!("../calibration/sentence-mark-r12.json"
 /// Colour cuts for the text and its passages, fitted after the shipped calibration was
 /// built, for the same reason as `SENTENCE_MARK`: the downloaded `calibration.json` is
 /// sha256-verified and cannot be edited. Produced by `eval/levels/fit_colours.py` on the
-/// release binary's own scores; applied only to the calibration version named inside.
-const GRADE: &str = include_str!("../calibration/grade-r12.json");
+/// release binary's own scores; each applied only to the calibration version named inside,
+/// so a model whose version none of them names gets no colours rather than wrong ones.
+const GRADES: &[&str] = &[include_str!("../calibration/grade-r12.json"), include_str!("../calibration/grade-r17.json")];
 
 #[derive(Debug, Clone, Deserialize)]
 struct GradeFile {
@@ -205,13 +206,13 @@ impl Calibration {
 
     /// Fill in `grade` from the tracked fit, under the same rule as `apply_sentence_marks`.
     fn apply_grade(&mut self) {
-        let f: GradeFile = match serde_json::from_str(GRADE) {
-            Ok(f) => f,
-            Err(_) => return,
-        };
-        if self.version != f.for_calibration {
+        let Some(f) = GRADES
+            .iter()
+            .filter_map(|g| serde_json::from_str::<GradeFile>(g).ok())
+            .find(|f| f.for_calibration == self.version)
+        else {
             return;
-        }
+        };
         for (lang, cal) in self.languages.iter_mut() {
             if cal.grade.is_none() {
                 cal.grade = f.grade.get(lang).copied();
@@ -235,10 +236,7 @@ impl Calibration {
             );
             anyhow::ensure!(l.temperature > 0.0, "calibration {lang}: temperature must be positive");
             if let Some(m) = l.sentence_mark {
-                anyhow::ensure!(
-                    0.0 < m && m <= 1.0,
-                    "calibration {lang}: sentence_mark must be in (0, 1]"
-                );
+                anyhow::ensure!(0.0 < m && m <= 1.0, "calibration {lang}: sentence_mark must be in (0, 1]");
             }
             if let Some(g) = l.grade {
                 for (what, c) in [("text", g.text), ("passage", g.passage)] {
