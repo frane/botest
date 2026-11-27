@@ -51,6 +51,15 @@ Parity, measured by `crates/botest-core/tests/parity.rs` on `parity/reference_te
 - `ort` 2.0.0-rc.13 with ONNX Runtime binaries downloaded at build time.
 - `tokenizers` 0.23 (pure Rust regex backend).
 - `candle-core` and `candle-nn` 0.11.
+- `whatlang` 0.18 (MIT), pure Rust, no default features: which language a text is in,
+  when the caller does not say. It replaced counting stop words from the rule files,
+  which could only ever recognise a language somebody had written a full rule set for -
+  English and German - so Spanish text came back unidentified while Spanish was passing
+  its gates. An unreliable verdict (`is_reliable()` false) is turned into no verdict, and
+  `crates/botest-features/src/lib.rs` maps its ISO 639-3 codes to the 639-1 codes the
+  calibrations use, leaving anything unmapped as its own code rather than as a guess.
+  Measured on 300 held-out human documents per language: German, English, Spanish,
+  French and Portuguese 100% correct, Russian 99%, Japanese 90% with 3% unidentified.
 
 ## Fixture sources
 
