@@ -17,7 +17,7 @@ Everything printed is half 1, which the fit never saw.
 
     python eval/levels/fit_colours.py dump1.csv [dump2.csv ...] --write crates/botest-core/calibration/grade-r12.json
 """
-import argparse, collections, csv, datetime, itertools, json, os
+import argparse, collections, csv, datetime, itertools, json, os, re
 ROOT = os.path.join(os.path.dirname(__file__), "../..")
 COLOUR = {"human": 0, "touch": 0, "light": 0, "polish": 1, "rewrite": 1, "ai": 2}
 NAMES = ["human", "polished", "ai"]
@@ -97,8 +97,13 @@ for (L, kind), pts in sorted(rows.items()):
     cuts[L][kind] = {"polished": round(c[0], 6), "ai": round(c[1], 6)}
     held_out(L, kind, B, c)
 if a.write:
+    # The core applies these cuts only to the calibration version they were fitted on, so
+    # take it from the dumps rather than assume one: every dump must name the same version.
+    versions = {re.search(r"calibration=(\S+)", l).group(1) for l in provenance if "calibration=" in l}
+    if len(versions) != 1:
+        raise SystemExit(f"dumps name {len(versions)} calibration versions ({sorted(versions)}); need exactly one")
     json.dump({
-        "for_calibration": "v1-r12-refit",
+        "for_calibration": versions.pop(),
         "fitted": datetime.date.today().isoformat(),
         "rule": f"two cuts per language and kind on grade_score, maximising balanced accuracy on half 0 of fixtures/levels with at most {a.human_max:.0%} of half-0 human rows coloured; passages scored on their own, from fixtures/levels and fixtures/levels_mixed",
         "source": "fixtures/levels/*.jsonl scored by the release botest-eval --dump; " + "; ".join(sorted(provenance)),

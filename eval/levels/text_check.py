@@ -13,8 +13,10 @@ ROOT = os.path.join(os.path.dirname(__file__), "../..")
 ap = argparse.ArgumentParser()
 ap.add_argument("--levels", nargs="+", required=True)
 ap.add_argument("--mixed", nargs="*", default=[])
+ap.add_argument("--cuts", default=os.path.join(ROOT, "crates/botest-core/calibration/grade-r12.json"),
+                help="grade cuts fitted by fit_colours.py --write; default the shipped ones")
 a = ap.parse_args()
-G = json.load(open(os.path.join(ROOT, "crates/botest-core/calibration/grade-r12.json")))["grade"]
+G = json.load(open(a.cuts))["grade"]
 COL = {"human": 0, "touch": 0, "light": 0, "polish": 1, "rewrite": 1, "ai": 2}
 
 

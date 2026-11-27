@@ -10,9 +10,14 @@ compared with the true generated share of those words.
 
     python eval/levels/mixed_check.py dump/*.csv
 """
-import collections, csv, json, os, sys
+import argparse, collections, csv, json, os
 ROOT = os.path.join(os.path.dirname(__file__), "../..")
-cuts = json.load(open(os.path.join(ROOT, "crates/botest-core/calibration/grade-r12.json")))["grade"]
+ap = argparse.ArgumentParser()
+ap.add_argument("dumps", nargs="+")
+ap.add_argument("--cuts", default=os.path.join(ROOT, "crates/botest-core/calibration/grade-r12.json"),
+                help="grade cuts fitted by fit_colours.py --write; default the shipped ones")
+a = ap.parse_args()
+cuts = json.load(open(a.cuts))["grade"]
 truth = {}
 for L in cuts:
     p = os.path.join(ROOT, f"fixtures/levels_mixed/{L}.jsonl")
@@ -22,7 +27,7 @@ for L in cuts:
             truth[r["id"]] = r["ai_spans"]
 tot = collections.defaultdict(collections.Counter)
 err = collections.defaultdict(list)
-for path in sys.argv[1:]:
+for path in a.dumps:
     for r in csv.DictReader(l for l in open(path) if not l.startswith("#")):
         if r["id"] not in truth or r["id"].split("|")[2] != "1":
             continue
