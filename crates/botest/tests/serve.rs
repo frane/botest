@@ -91,3 +91,33 @@ fn rate_limit() {
     assert_eq!(&codes[..3], &[200, 200, 200]);
     assert_eq!(codes[4], 429);
 }
+
+/// The public deployment's text cap. `botest serve --public` sets the body limit to
+/// 64 KB, and the release workflow asserts a 413 against the container; the number is
+/// worth a test here too, because the cap is what keeps one client from taking the
+/// machine, and a silently raised limit would look like nothing at all.
+#[test]
+fn a_body_over_the_cap_is_refused_rather_than_scored() {
+    let engine = Engine::new(Analyzer::new().unwrap(), None, test_calibration());
+    let cap = 64 * 1024;
+    let app = serve::router_with_limit(engine, 0, false, cap);
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        rt.block_on(async move {
+            axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        })
+    });
+    let base = format!("http://{addr}");
+
+    // Comfortably under the cap: scored.
+    assert_eq!(post(&base, "/score", json!({ "text": SLOP })).0, 200);
+
+    // Over it: refused. The body never reaches the engine, so this is a transport
+    // answer rather than a verdict about the text.
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    let big = json!({ "text": "a ".repeat(cap) }).to_string();
+    let r = agent.post(format!("{base}/score")).header("content-type", "application/json").send(&big[..]).unwrap();
+    assert_eq!(r.status().as_u16(), 413, "a {} byte body must be refused", big.len());
+}

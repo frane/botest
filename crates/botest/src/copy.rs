@@ -43,7 +43,13 @@ mod tests {
     /// Visible text of the demo page: the body without tags, scripts and styles, one entry per element.
     fn demo_text() -> Vec<String> {
         let html = include_str!("../assets/demo.html");
-        let body = &html[html.find("<main>").unwrap()..html.find("</main>").unwrap()];
+        // The page was rebuilt around an app shell, so this used to look for a <main>
+        // element that no longer exists and panicked instead of checking anything. Take
+        // the body up to the script: the whole body would feed JavaScript source to a
+        // detector that is meant to be reading the page's prose.
+        let start = html.find("<body>").unwrap();
+        let end = html[start..].find("<script>").map(|i| start + i).unwrap_or_else(|| html.find("</body>").unwrap());
+        let body = &html[start..end];
         let mut out = Vec::new();
         let mut cur = String::new();
         let mut in_tag = false;

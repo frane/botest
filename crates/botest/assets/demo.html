@@ -3,63 +3,162 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot·est</title>
+<title>botest</title>
 <style>
 :root {
   /* Parchment and ink. One accent, the ochre of the marks, so nothing else competes
      with the thing the page exists to show. */
-  --bg: #f7f3ea; --fg: #1a1714; --muted: #6a6157; --line: #e0d8c8; --card: #fffdf8;
+  --bg: #f2ece0; --surface: #fffdf8; --fg: #1a1714; --muted: #6a6157; --line: #e2dac9;
   --mark: #f0dca4; --mark-edge: #b8933f; --accent: #7a2e1f;
+  --shadow: 0 1px 2px rgba(40,30,15,.05), 0 8px 24px -12px rgba(40,30,15,.16);
+  --radius: 12px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #14120f; --fg: #ece5d8; --muted: #9c9284; --line: #2e2a24; --card: #1c1915;
-    --mark: #59491f; --mark-edge: #b8933f; --accent: #d98b73;
+    --bg: #100e0c; --surface: #1b1815; --fg: #ece5d8; --muted: #9c9284; --line: #2e2a24;
+    --mark: #59491f; --mark-edge: #c9a24d; --accent: #e0937a;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #14120f; --fg: #ece5d8; --muted: #9c9284; --line: #2e2a24; --card: #1c1915;
-  --mark: #59491f; --mark-edge: #b8933f; --accent: #d98b73;
+  --bg: #100e0c; --surface: #1b1815; --fg: #ece5d8; --muted: #9c9284; --line: #2e2a24;
+  --mark: #59491f; --mark-edge: #c9a24d; --accent: #e0937a;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
 }
 * { box-sizing: border-box; }
+/* `display: flex` on a card outranks the `hidden` attribute, so a hidden panel kept
+   drawing itself - an empty result card sitting under the composer before anything had
+   been checked. */
+[hidden] { display: none !important; }
 /* The desktop window is a WKWebView, which rubber-bands past the end of the document
    even when there is nothing to scroll to. */
-html, body { overscroll-behavior: none; }
+html, body { overscroll-behavior: none; height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 ui-serif, Georgia, serif; }
-main { max-width: 680px; margin: 0 auto; padding: 56px 16px 72px; }
-/* One column until there is room for two. The text box never goes away: the result
-   appears beside it, or under it on a narrow screen, and a second Check replaces the
-   result in place. */
-#panes { display: grid; gap: 32px; }
-@media (min-width: 900px) {
-  main { max-width: 1160px; }
-  #panes { grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
-  #text { min-height: 300px; }
-}
-/* An inscription, not a logo: capitals, wide letterspacing, an interpunct where the
-   Romans put one. The name says what the verdict says. */
-h1 { font: 400 34px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
-  margin: 0 0 10px; letter-spacing: .22em; text-transform: uppercase; }
-h1 .dot { color: var(--mark-edge); padding: 0 .06em; }
-.lede { color: var(--muted); margin: 0 0 28px; font-size: 16px; }
+
+/* The application fills its window. A page that lays out to its content leaves half a
+   desktop window empty, which is what this looked like. */
+#app { min-height: 100%; display: flex; flex-direction: column; max-width: 1400px;
+  margin: 0 auto; padding: 22px 24px 20px; gap: 18px; }
+
+#bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+  padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+/* The name, set and not styled into a device. */
+h1 { font: 400 27px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+  margin: 0 0 6px; letter-spacing: .14em; }
+.lede { color: var(--muted); margin: 0; font-size: 15px; }
 .lede em { font-style: italic; color: var(--fg); }
-textarea { width: 100%; min-height: 200px; overflow-y: auto; padding: 16px 18px; font: 16px/1.6 ui-serif, Georgia, serif; color: var(--fg);
-  background: var(--card); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
-textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-textarea.drop { border-color: var(--accent); }
-.row { display: flex; gap: 14px; align-items: baseline; margin: 14px 0 0; flex-wrap: wrap; }
-#out:empty { display: none; }
-button { font: 600 14px ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase;
-  padding: 11px 24px; border-radius: 4px; border: 0; background: var(--accent); color: #fffdf8; cursor: pointer; }
+.chip { font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+  letter-spacing: .04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* minmax(0, 1fr), not 1fr: a grid track's default minimum is its content, so one nowrap
+   line in the sidebar widens the column past the viewport and the page scrolls sideways. */
+#shell { flex: 1; display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#panes { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+@media (min-width: 800px) {
+  #shell { grid-template-columns: 236px minmax(0, 1fr); align-items: stretch; }
+}
+@media (min-width: 1120px) {
+  #panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+}
+
+/* Surfaces. Regions a reader can tell apart, instead of everything afloat on one colour. */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 18px 20px 20px; display: flex; flex-direction: column; min-height: 0; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: -2px 0 12px; }
+.card-title { font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--muted); }
+.card-foot { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+
+#side { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 16px 14px; overflow-y: auto; }
+@media (min-width: 800px) { #side { position: sticky; top: 22px; max-height: calc(100vh - 150px); } }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+#side h2 { margin: 0; font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--muted); }
+#side-empty { margin: 8px 2px 0; font-size: 13px; }
+#recent-list { list-style: none; margin: 4px 0 0; padding: 0; }
+#recent-list li + li { border-top: 1px solid var(--line); }
+#recent-list button.item { display: block; width: 100%; text-align: left; background: none; border: 0;
+  color: var(--fg); font: 15px/1.4 ui-serif, Georgia, serif; letter-spacing: 0; text-transform: none;
+  padding: 9px 8px; margin: 0 -6px; border-radius: 8px; cursor: pointer; }
+#recent-list button.item:hover { background: var(--bg); }
+#recent-list button.item:hover .what { color: var(--accent); }
+#recent-list button.item[aria-current="true"] { background: var(--bg); box-shadow: inset 2px 0 0 var(--mark-edge); }
+#recent-list .what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent-list .meta { display: block; margin-top: 3px; color: var(--muted);
+  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
+#recent-list .meta .dot { padding: 0 .4em; }
+
+textarea { width: 100%; flex: 1; min-height: 260px; overflow-y: auto; padding: 4px 2px;
+  font: 16px/1.65 ui-serif, Georgia, serif; color: var(--fg); background: transparent;
+  border: 0; resize: none; }
+textarea:focus { outline: none; }
+#input:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+#input.drop { border-color: var(--accent); background: color-mix(in srgb, var(--mark) 12%, var(--surface)); }
+button { font: 600 13px ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+  padding: 11px 26px; border-radius: 8px; border: 0; background: var(--accent); color: #fffdf8; cursor: pointer;
+  transition: filter .15s ease, transform .06s ease; }
+button:hover { filter: brightness(1.08); }
+button:active { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: default; }
+button.quiet { background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 14px; font: 12px ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; text-transform: none; }
+button.quiet:hover { color: var(--fg); border-color: var(--muted); filter: none; }
+textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hint { color: var(--muted); font: 14px ui-sans-serif, system-ui, sans-serif; }
-#result { margin-top: 8px; }
-#waiting { margin-top: 8px; }
-#waiting .hint { max-width: 34em; }
-@media (max-width: 899px) { #waiting { display: none; } }
-#verdict { font: 400 21px/1.35 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
-  margin: 0 0 16px; }
+
+/* Something to look at before the first check, instead of a reserved hole. */
+#waiting.empty { align-items: center; justify-content: center; text-align: center; gap: 12px;
+  border-style: dashed; box-shadow: none; background: transparent; min-height: 300px; }
+.empty-art { display: flex; flex-direction: column; gap: 7px; width: 132px; margin-bottom: 4px; }
+.empty-art i { height: 9px; border-radius: 5px; background: var(--line); display: block; }
+.empty-art i.m { background: var(--mark); border-bottom: 2px solid var(--mark-edge); }
+.empty-art i.s { width: 58%; }
+.empty-title { margin: 0; font: 400 19px/1.3 "Iowan Old Style", Palatino, Georgia, ui-serif, serif; }
+#waiting .hint { max-width: 32em; margin: 0; }
+
+#result { animation: rise .28s cubic-bezier(.2,.7,.2,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#verdict { font: 400 22px/1.35 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+  margin: 0 0 12px; }
 #out { white-space: pre-wrap; overflow-wrap: anywhere; }
+#out:empty { display: none; }
+#howto { margin: 14px 0 0; }
+#summary { margin: -4px 0 18px; max-width: 46em; }
+/* A caveat belongs beside the verdict, not in a stats row under it. Accuracy falls with
+   length - 0.85 document AUROC at 30-50 words against 0.97 above 100 - and a reader who
+   pasted forty words has no way to know that unless the page says so where they are
+   already looking. Uses the mark colours rather than a new alarm palette: it qualifies
+   the answer, it is not an error. */
+#caveat { margin: -4px 0 16px; max-width: 46em; padding: 10px 12px;
+  border-left: 3px solid var(--mark-edge); background: color-mix(in srgb, var(--mark) 28%, transparent);
+  border-radius: 0 6px 6px 0; font-size: 14px; line-height: 1.5; color: var(--fg); }
+
+/* The score, drawn. A sentence alone cannot say whether a result sat near a threshold or
+   far past it, and the three ticks are where this language's own calibration puts light,
+   moderate and heavy - so a reader can see that the bands are not thirds of the bar. */
+#meter { margin: 0 0 18px; }
+#meter .track { position: relative; height: 10px; border-radius: 5px; background: var(--line); }
+#meter .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mark) 70%, transparent), var(--mark-edge));
+  transition: width .45s cubic-bezier(.2,.7,.2,1); }
+#meter .tick { position: absolute; top: -3px; width: 1px; height: 16px; background: var(--muted); opacity: .45; }
+#meter .scale { display: flex; justify-content: space-between; margin-top: 7px;
+  font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--muted); letter-spacing: .02em; }
+#legend { display: flex; gap: 18px; margin: 0 0 16px; font: 12px ui-sans-serif, system-ui, sans-serif;
+  color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+#legend span { display: inline-flex; align-items: center; gap: 7px; }
+/* The bands rank sentences by score; they do not grade how generated one is. Naming
+   them light/moderate/heavy invited the second reading, which the measurement does not
+   support: on co-written text roughly half the marks are wrong. */
+#legend .legend-label { color: var(--fg); margin-right: 2px; }
+#legend .sw { width: 22px; height: 10px; border-radius: 3px; display: inline-block; border-bottom: 2px solid var(--mark-edge); }
+#legend .sw.light { background: color-mix(in srgb, var(--mark) 45%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--mark-edge) 55%, transparent); }
+#legend .sw.moderate { background: color-mix(in srgb, var(--mark) 75%, transparent); }
+#legend .sw.heavy { background: var(--mark); }
+
 mark { background: var(--mark); color: inherit; border-bottom: 2px solid var(--mark-edge); border-radius: 2px;
   padding: 0 1px; cursor: pointer; }
 /* One colour, three weights. A faint mark and a strong one are not the same claim, and
@@ -70,80 +169,153 @@ mark.heavy { background: var(--mark); }
 mark:hover { border-bottom-width: 3px; }
 mark[aria-current="true"] { background: var(--mark-edge); border-bottom-color: var(--accent); }
 mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#summary { margin: -8px 0 16px; }
-#howto { margin: 14px 0 0; }
-#why { margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--mark-edge); border-radius: 4px;
-  background: var(--card); font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
-#why h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+#summary { margin: -8px 0 18px; max-width: 46em; }
+
+/* The score, drawn. A sentence alone cannot say whether a result sat near a threshold or
+   far past it, and the three ticks are where this language's own calibration puts light,
+   moderate and heavy - so a reader can see that the bands are not thirds of the bar. */
+#meter { margin: 0 0 20px; }
+#meter .track { position: relative; height: 10px; border-radius: 5px; background: var(--line); overflow: visible; }
+#meter .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mark) 70%, transparent), var(--mark-edge));
+  transition: width .45s cubic-bezier(.2,.7,.2,1); }
+#meter .tick { position: absolute; top: -3px; width: 1px; height: 16px; background: var(--muted); opacity: .45; }
+#meter .scale { display: flex; justify-content: space-between; margin-top: 7px;
+  font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--muted); letter-spacing: .02em; }
+
+#legend { display: flex; gap: 18px; margin: 0 0 16px; font: 12px ui-sans-serif, system-ui, sans-serif;
+  color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+#legend span { display: inline-flex; align-items: center; gap: 7px; }
+#legend .sw { width: 22px; height: 10px; border-radius: 3px; display: inline-block;
+  border-bottom: 2px solid var(--mark-edge); }
+#legend .sw.light { background: color-mix(in srgb, var(--mark) 45%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--mark-edge) 55%, transparent); }
+#legend .sw.moderate { background: color-mix(in srgb, var(--mark) 75%, transparent); }
+#legend .sw.heavy { background: var(--mark); }
+
+
+/* Anchored to the mark it explains. It used to sit at the end of the result card, so
+   clicking a sentence near the top put its explanation a screen away and the reader had
+   to hold the connection in their head. */
+#why { position: fixed; z-index: 20; width: min(380px, calc(100vw - 32px));
+  padding: 14px 16px 12px; border: 1px solid var(--line); border-left: 3px solid var(--mark-edge);
+  border-radius: 10px; background: var(--surface); box-shadow: var(--shadow);
+  font: 15px/1.55 ui-sans-serif, system-ui, sans-serif;
+  animation: pop .14s cubic-bezier(.2,.7,.2,1); }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+#why .close { position: absolute; top: 8px; right: 8px; background: none; border: 0; color: var(--muted);
+  font: 16px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+  padding: 4px 7px; border-radius: 6px; cursor: pointer; }
+#why .close:hover { color: var(--fg); background: var(--bg); filter: none; }
+#why h3 { margin: 0 24px 6px 0; font-size: 14px; font-weight: 600; }
 #why q { color: var(--muted); font: italic 14px/1.5 ui-serif, Georgia, serif; display: block; margin-bottom: 10px; }
 #why ul { margin: 0; padding-left: 18px; }
 #why li { margin: 3px 0; }
 #why .none { color: var(--muted); margin: 0; }
-details { margin-top: 28px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--muted); }
-#recent { margin-top: 20px; }
-#recent ul { list-style: none; margin: 10px 0 0; padding: 0; }
-#recent li { border-top: 1px solid var(--line); }
-#recent button.item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--fg);
-  font: 15px/1.45 ui-serif, Georgia, serif; letter-spacing: 0; text-transform: none; padding: 10px 2px; cursor: pointer; }
-#recent button.item:hover .what { color: var(--accent); }
-#recent .what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#recent .meta { display: block; margin-top: 2px; color: var(--muted);
-  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
-#recent .meta .dot { padding: 0 .4em; }
-button.quiet { background: none; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
-  padding: 6px 12px; font: 12px ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; text-transform: none; }
-button.quiet:hover { color: var(--fg); border-color: var(--muted); }
-summary { cursor: pointer; width: max-content; }
+details { margin-top: 22px; font: 14px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--muted); }
+/* The browser's own disclosure triangle is a black arrowhead that belongs to no part of
+   this page. A thin chevron in the current colour reads as part of the text it opens. */
+summary { cursor: pointer; width: max-content; list-style: none; display: inline-flex; align-items: center; gap: 9px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 5px; height: 5px; flex: none;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(-45deg); transition: transform .15s ease; }
+details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+summary:hover { color: var(--fg); }
 details dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 10px 0 0; }
 details dt { color: var(--muted); }
 details dd { margin: 0; }
-footer { margin-top: 56px; color: var(--muted); font: 14px ui-sans-serif, system-ui, sans-serif; }
-@media (max-width: 480px) {
-  main { padding: 32px 16px 48px; }
-  h1 { font-size: 26px; }
+
+footer { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line);
+  color: var(--muted); font: 13px ui-sans-serif, system-ui, sans-serif; }
+@media (max-width: 520px) {
+  #app { padding: 18px 16px 16px; }
+  h1 { font-size: 23px; }
   body { font-size: 16px; }
 }
 </style>
 </head>
 <body>
-<main>
-  <h1>Bot<span class="dot">&middot;</span>est</h1>
-  <p class="lede"><em>Et tu, bot?</em> Paste a text. The sentences that read as generated are marked.</p>
 
-  <div id="panes">
-    <section id="input">
-      <textarea id="text" spellcheck="false" aria-label="Text to check" placeholder="Paste text here"></textarea>
-      <div class="row">
-        <button id="go">Check</button>
-        <span class="hint">Nothing leaves this machine. Drop a file on the box if you prefer.</span>
+<div id="app">
+  <header id="bar">
+    <div class="brand">
+      <h1>botest</h1>
+      <p class="lede">The sentences that read as generated are marked.</p>
+    </div>
+    <div class="bar-right"><span id="engine" class="chip"></span></div>
+  </header>
+
+  <div id="shell">
+    <aside id="side" aria-label="Recent texts">
+      <div class="side-head">
+        <h2>Recent</h2>
+        <button id="forget" class="quiet" hidden>Clear</button>
       </div>
-      <details id="recent" hidden>
-        <summary>Recent texts</summary>
-        <ul id="recent-list"></ul>
-        <p><button id="forget" class="quiet">Forget these</button></p>
-      </details>
-    </section>
+      <ul id="recent-list"></ul>
+      <p id="side-empty" class="hint">The last thirty texts you check appear here, and stay
+      on this machine.</p>
+    </aside>
 
-    <section id="waiting">
-      <p class="hint">The result appears here: the text with the sentences that read as
-      generated marked, and what was found in each of them.</p>
-    </section>
+    <div id="panes">
+      <section id="input" class="card">
+        <div class="card-head">
+          <span class="card-title">Your text</span>
+          <span id="took" class="chip"></span>
+        </div>
+        <textarea id="text" spellcheck="false" aria-label="Text to check"
+          placeholder="Paste a text, or drop a file here."></textarea>
+        <div class="card-foot">
+          <button id="go">Check</button>
+          <span class="hint" id="privacy">Nothing leaves this machine.</span>
+        </div>
+      </section>
 
-    <section id="result" hidden aria-live="polite">
-      <p id="verdict"></p>
-      <p id="summary" class="hint"></p>
-      <div id="out"></div>
-      <p id="howto" class="hint" hidden>A mark means the model read that sentence as generated. Select any mark to see what was found in it.</p>
-      <div id="why" hidden></div>
-      <details id="details">
-        <summary>Details</summary>
-        <dl id="detail-list"></dl>
-      </details>
-    </section>
+      <section id="waiting" class="card empty">
+        <div class="empty-art" aria-hidden="true"><i></i><i class="m"></i><i></i><i class="s"></i></div>
+        <p class="empty-title">The result appears here</p>
+        <p class="hint">Every sentence is scored on its own. The ones that read as generated are
+        marked in the text, and selecting a mark shows what was found in it.</p>
+        <button id="example" class="quiet">Try an example</button>
+      </section>
+
+      <section id="result" class="card" hidden aria-live="polite">
+        <p id="verdict"></p>
+        <p id="caveat" hidden></p>
+        <p id="summary" class="hint"></p>
+        <div id="meter" hidden>
+          <div class="track"><span class="fill"></span><span class="tick" data-at="light"></span>
+            <span class="tick" data-at="moderate"></span><span class="tick" data-at="heavy"></span></div>
+          <div class="scale"><span>reads as written</span><span>reads as generated</span></div>
+        </div>
+        <div id="legend" hidden>
+          <span class="legend-label">scored highest</span>
+          <span><i class="sw light"></i>lower</span>
+          <span><i class="sw moderate"></i>higher</span>
+          <span><i class="sw heavy"></i>highest</span>
+        </div>
+        <div id="out"></div>
+        <!-- What the marks are, stated where they are read. Measured on co-written text
+             - a model rewriting a human document's own sentences - marking the top tenth
+             puts about 45% of the marks on genuinely generated sentences against 30% for
+             marking at random. Real signal, and wrong about half the time, so the page
+             must not let a mark read as a verdict on a sentence. The document result is
+             a different matter and is far more reliable. See LIMITATIONS.md. -->
+        <p id="marknote" class="hint" hidden>These sentences scored highest. On text a
+          person and a model wrote together, roughly half of these marks are wrong. The
+          result for the whole document is far more reliable than any single mark.</p>
+        <p id="howto" class="hint" hidden>Select any mark to see what was found in it.</p>
+        <div id="why" hidden></div>
+        <details id="details">
+          <summary>Details</summary>
+          <dl id="detail-list"></dl>
+        </details>
+      </section>
+    </div>
   </div>
 
   <footer>A measurement of the text, not evidence about a person.</footer>
-</main>
+</div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -151,8 +323,17 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** One line in plain words. It follows the marks: if a sentence is marked, the line
  *  says so, whatever the document level does. */
+/** What was found, never who wrote it.
+ *
+ *  This said "This reads as written by a person." when nothing was marked, which is a
+ *  claim about authorship that no measurement here supports. Finding no signal is not
+ *  evidence of a human author: text a model wrote is caught around nine times in ten,
+ *  but human text a model edited is caught four to six times in ten, so a clean result
+ *  is consistent with a person writing it, with a model editing it, and with a model
+ *  writing something this detector missed. The line now reports the absence of a signal
+ *  and the page says underneath what that absence is worth. */
 function verdict(r, markedWords) {
-  if (markedWords === 0) return "This reads as written by a person.";
+  if (markedWords === 0) return "Nothing here reads as generated.";
   const share = markedWords / Math.max(r.doc.words, 1);
   if (share > 0.6) return "Most of this reads as generated.";
   return "Parts of this read as generated.";
@@ -173,24 +354,67 @@ function details(r) {
 function show(resultVisible) {
   $("#result").hidden = !resultVisible;
   $("#waiting").hidden = resultVisible;
-  $("#panes").classList.toggle("alone", !resultVisible);
 }
+
+/** A word count while you type, so the box says what it has before it says anything
+ *  about it - and so the thirty-word floor is visible before it refuses. */
+function counted() {
+  const n = $("#text").value.trim().split(/\s+/).filter(Boolean).length;
+  $("#took").textContent = n === 0 ? "" : n === 1 ? "1 word" : n + " words";
+}
+
+const SAMPLE = "In today's fast-paced world, effective communication plays a crucial role in " +
+  "fostering collaboration, innovation, and growth. It's important to note that a holistic " +
+  "approach remains essential. This report delves into the rich tapestry of modern supply " +
+  "chains and sheds light on the key findings. I left the house at six and the bus was late " +
+  "again, so I walked the last mile along the canal, where a heron stood on the lock gate and " +
+  "ignored me.";
+$("#example").addEventListener("click", () => {
+  $("#text").value = SAMPLE;
+  counted();
+  check();
+});
+$("#text").addEventListener("input", counted);
 
 /** What was found inside one marked sentence. The score comes from the model; the
  *  named patterns come from the rule layer and, in the shipped calibration, do not
  *  move that score. So they are reported as what is in the sentence, never as the
  *  reason it was marked - that would be an explanation we cannot support. */
-function why(span) {
+function why(span, mark) {
   const el = $("#why");
   const reasons = [...new Set((span.hits || []).map((h) => h.reason))];
   const level = { light: "faint", moderate: "clear", heavy: "strong" }[span.level] || span.level;
   el.innerHTML =
+    '<button class="close" aria-label="Close">&times;</button>' +
     "<h3>" + esc("This sentence: " + level + " signal (" + span.score.toFixed(2) + " of 1)") + "</h3>" +
     "<q>" + esc(one(span.text, 160)) + "</q>" +
     (reasons.length
       ? "<ul>" + reasons.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"
       : '<p class="none">No named pattern here. The model scored the wording itself, which it cannot explain in words.</p>');
   el.hidden = false;
+  el.querySelector(".close").addEventListener("click", closeWhy);
+  place(el, mark);
+}
+
+/** Put the panel beside the mark, or under it when there is no room, and never off the
+ *  edge of the window. Measured after it is shown, because its height depends on how
+ *  many patterns the sentence carried. */
+function place(el, mark) {
+  if (!mark) return;
+  const m = mark.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight, pad = 12;
+  let left = m.right + pad;
+  if (left + w > window.innerWidth - pad) left = m.left - w - pad;      // flip to the left
+  if (left < pad) left = Math.min(Math.max(pad, m.left), window.innerWidth - w - pad);
+  let top = m.top + m.height / 2 - h / 2;                                // centred on the mark
+  top = Math.max(pad, Math.min(top, window.innerHeight - h - pad));
+  el.style.left = Math.round(left) + "px";
+  el.style.top = Math.round(top) + "px";
+}
+
+function closeWhy() {
+  $("#why").hidden = true;
+  document.querySelectorAll("#out mark[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
 }
 
 function one(s, n) {
@@ -198,17 +422,30 @@ function one(s, n) {
   return flat.length <= n ? flat : flat.slice(0, n - 1).trimEnd() + "\u2026";
 }
 
-function render(text, r, forced) {
+function render(text, r) {
   const out = $("#out");
   show(true);
   out.scrollTop = 0;
   $("#why").hidden = true;
   $("#howto").hidden = true;
+  $("#marknote").hidden = true;
   $("#summary").textContent = "";
+  // Anything the scorer wants to qualify its own answer with, shown next to the answer.
+  // `low_confidence` alone is a number in a row nobody reads; the note says what is
+  // wrong with the result and is the thing a reader needs before acting on it.
+  const caveat = (r.notes || []).filter((n) => /^short text:|^no model|does not cover|not fitted/.test(n));
+  const cav = $("#caveat");
+  cav.textContent = caveat.join(" ");
+  cav.hidden = caveat.length === 0;
   if (!r.doc.assessable) {
     $("#verdict").textContent = r.doc.reason || "No assessment.";
+    // A refusal is the one case where the reason IS the verdict, so showing it twice
+    // would just be noise.
+    cav.hidden = true;
     out.textContent = "";
     $("#details").hidden = true;
+    $("#meter").hidden = true;
+    $("#legend").hidden = true;
     return;
   }
   // Offsets are UTF-8 byte offsets; slice the encoded bytes. Neighbouring marked
@@ -242,12 +479,43 @@ function render(text, r, forced) {
   const flagged = r.spans.filter((s) => s.level !== "clean");
   const sentences = r.paragraphs.length ? r.spans.length : r.spans.length;
   const families = [...new Set(flagged.flatMap((s) => s.signals || []).map((x) => x.split(":")[0]))];
+  // A clean result is the one most likely to be wrong, so it is the one that has to say
+  // what it is worth. Text a model wrote is caught around nine times in ten; human text a
+  // model edited is caught four to six times in ten, and a reader who is shown nothing at
+  // all will otherwise read that as "a person wrote this".
   $("#summary").textContent =
     flagged.length === 0
-      ? ""
+      ? "No sentence carried enough signal to mark. Light editing by a model often leaves " +
+        "none, so this is not evidence that a person wrote it."
       : flagged.length + (flagged.length === 1 ? " sentence marked" : " sentences marked") +
         (families.length ? ", patterns found: " + families.map(pretty).join(", ") : "") + ".";
   $("#howto").hidden = flagged.length === 0;
+  $("#marknote").hidden = flagged.length === 0;
+
+  // The meter reads the document score against this language's own thresholds, which is
+  // where the bands actually sit: they are not thirds of the bar and drawing them as
+  // thirds would misstate every result.
+  const meter = $("#meter"), th = (r.calibration && r.calibration.thresholds) || null;
+  meter.hidden = r.doc.score == null;
+  if (r.doc.score != null) {
+    meter.querySelector(".fill").style.width = Math.round(r.doc.score * 100) + "%";
+    for (const t of meter.querySelectorAll(".tick")) {
+      const at = th ? th[t.dataset.at] : null;
+      t.hidden = at == null;
+      if (at != null) t.style.left = Math.round(at * 100) + "%";
+    }
+  }
+  // Three intensities, or one. English sentence scores spread out enough for a ladder;
+  // in the other nine languages the model's output on human prose is flat and near zero -
+  // every French human sentence measured scored 0.0000, with a maximum of 0.0001 across
+  // 1,165 of them - so its marks are effectively one level. Showing three shades there
+  // would imply a gradation the model does not produce, so the legend appears only when
+  // the marks on this text actually differ.
+  const levels = new Set(flagged.map((s) => s.level));
+  $("#legend").hidden = flagged.length === 0 || levels.size < 2;
+  for (const sw of $("#legend").querySelectorAll("span")) {
+    sw.hidden = !levels.has(sw.querySelector(".sw").classList[1]);
+  }
   out.querySelectorAll("mark").forEach((m, i) => {
     m.tabIndex = 0;
     m.addEventListener("click", () => open(m, i));
@@ -258,19 +526,14 @@ function render(text, r, forced) {
   function open(m, i) {
     out.querySelectorAll("mark").forEach((x) => x.removeAttribute("aria-current"));
     m.setAttribute("aria-current", "true");
-    why(runs[i].span);
+    why(runs[i].span, m);
   }
   // The strongest sentence explains itself straight away: a mark with nothing behind
   // it is the thing this panel exists to avoid, and waiting for a click is the same
   // problem with an extra step.
-  if (runs.length) {
-    let worst = 0;
-    runs.forEach((run, i) => {
-      if (run.span.score > runs[worst].span.score) worst = i;
-    });
-    const marks = out.querySelectorAll("mark");
-    if (marks[worst]) open(marks[worst], worst);
-  }
+  // The page no longer opens one by itself: a popover that appears unasked, over the text
+  // you are reading, is worse than one you asked for. The line under the text says how.
+  $("#why").hidden = true;
 
   $("#details").hidden = false;
   $("#details").open = false;
@@ -388,7 +651,7 @@ function remember(text, verdictLine) {
   const items = loadRecent().filter((x) => x.text !== text);
   items.unshift({ text, verdict: verdictLine, at: Date.now() });
   saveRecent(items);
-  drawRecent();
+  drawRecent(text);
 }
 
 function when(ms) {
@@ -401,10 +664,11 @@ function when(ms) {
   return days === 1 ? "yesterday" : days + " days ago";
 }
 
-function drawRecent() {
+function drawRecent(currentText) {
   const items = loadRecent();
-  const box = $("#recent"), list = $("#recent-list");
-  box.hidden = items.length === 0;
+  const list = $("#recent-list");
+  $("#side-empty").hidden = items.length > 0;
+  $("#forget").hidden = items.length === 0;
   list.innerHTML = "";
   for (const item of items) {
     const li = document.createElement("li");
@@ -415,6 +679,7 @@ function drawRecent() {
       '<span class="what">' + esc(one(item.text, 90)) + "</span>" +
       '<span class="meta">' + esc(when(item.at)) +
       (verdict ? '<span class="dot">&middot;</span>' + esc(verdict) : "") + "</span>";
+    if (currentText !== undefined && item.text === currentText) b.setAttribute("aria-current", "true");
     b.addEventListener("click", () => {
       $("#text").value = item.text;
       $("#text").focus();
@@ -448,19 +713,34 @@ $("#text").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") check();
 });
 const box = $("#text");
+const card = $("#input");
 for (const kind of ["dragenter", "dragover"]) {
-  box.addEventListener(kind, (e) => { e.preventDefault(); box.classList.add("drop"); });
+  card.addEventListener(kind, (e) => { e.preventDefault(); card.classList.add("drop"); });
 }
 for (const kind of ["dragleave", "drop"]) {
-  box.addEventListener(kind, () => box.classList.remove("drop"));
+  card.addEventListener(kind, () => card.classList.remove("drop"));
 }
-box.addEventListener("drop", async (e) => {
+card.addEventListener("drop", async (e) => {
   const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
   if (!file) return;
   e.preventDefault();
   box.value = await file.text();
+  counted();
   check();
 });
+
+/** What is doing the scoring, said once in the corner rather than buried in Details.
+ *  A reader who cannot see which model answered cannot tell one build from another. */
+(async () => {
+  try {
+    const r = await (window.__TAURI__ ? window.__TAURI__.core.invoke("model_state") : fetch("/health").then((x) => x.json()));
+    const langs = r && r.calibration && r.calibration.languages;
+    if (!langs) return;
+    const on = Object.keys(langs).filter((k) => langs[k]);
+    $("#engine").textContent = on.length ? on.join(" · ").toUpperCase() : "";
+  } catch (e) { /* the chip is an affordance, not a requirement */ }
+})();
+counted();
 </script>
 </body>
 </html>

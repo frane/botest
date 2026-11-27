@@ -1,8 +1,9 @@
 [package]
 name = "botest"
-description = "Writing feedback that points at the spans of a text that read generic, names the pattern, and hands them back to the writer."
+description = "A local detector for machine-written text. Judges a document, reports how often it is right at that length, and publishes what it cannot do."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "../../README.md"

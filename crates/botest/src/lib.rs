@@ -9,6 +9,7 @@ use botest_core::features::{Analyzer, FAMILIES, Format, Lang};
 use botest_core::{Calibration, Engine, Options, Scorer};
 use clap::{Args, Parser, Subcommand};
 
+pub mod app;
 pub mod copy;
 pub mod mcp;
 pub mod model;
@@ -139,10 +140,23 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum ModelCmd {
-    /// Download the pinned placeholder model and check every file's hash.
+    /// Download the pinned model and check every file's hash.
     Fetch {
         #[arg(long, env = "BOTEST_MODEL_DIR")]
         model_dir: Option<PathBuf>,
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Use a local model directory: verify its files against the pinned hashes and
+    /// point the cache's `default` at it.
+    Install {
+        /// A directory holding model.safetensors, config.json, head.json,
+        /// tokenizer.json and calibration.json.
+        dir: PathBuf,
+        /// Point the cache at `dir` itself instead of copying into the cache. For
+        /// development: a checkpoint directory that is retrained in place.
+        #[arg(long)]
+        link: bool,
         #[arg(long)]
         quiet: bool,
     },
@@ -348,9 +362,13 @@ fn run(cli: Cli) -> Result<u8, Fail> {
                 model::fetch(&dir, quiet).map_err(Fail::model)?;
                 Ok(EXIT_OK)
             }
+            ModelCmd::Install { dir, link, quiet } => {
+                model::install(&dir, link, quiet).map_err(Fail::model)?;
+                Ok(EXIT_OK)
+            }
             ModelCmd::Path { model_dir } => {
                 let dir = model::resolve_dir(model_dir.as_deref());
-                let bad = model::verify(&dir, &model::placeholder());
+                let bad = model::verify(&dir, &model::manifest());
                 println!("{}", dir.display());
                 if bad.is_empty() {
                     eprintln!("all pinned files present and verified");
