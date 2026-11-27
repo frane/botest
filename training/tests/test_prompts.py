@@ -27,7 +27,8 @@ def test_shape_and_placeholders(lang):
         # and the languages that have not had that round yet are not broken for its want.
         # mirror and polish are required; chat, social and mail are added per language as
         # each register gets its round, and a language without one is not broken for it.
-        assert {"mirror", "polish"} <= set(d[section]) <= {"mirror", "polish", "chat", "social", "mail"}
+        # `styles` holds optional suffixes `gen.py --styles` appends to a prompt.
+        assert {"mirror", "polish"} <= set(d[section]) <= {"mirror", "polish", "chat", "social", "mail", "styles"}
         assert set(d[section]["polish"]) == set(LEVELS)
 
 
@@ -47,6 +48,11 @@ def test_formatting_leaves_no_placeholder_behind(lang):
             if extra in d[section]:
                 out = d[section][extra].format(topic="XYZZY", words=60)
                 assert "XYZZY" in out and "{" not in out
+        # A style is appended after the prompt is formatted, so it must carry no placeholder
+        # of its own: one would reach the model as a literal "{...}".
+        for name, suffix in (d[section].get("styles") or {}).items():
+            assert isinstance(suffix, str) and suffix.strip(), f"{lang} {section} style {name} is empty"
+            assert "{" not in suffix and "}" not in suffix, f"{lang} {section} style {name} has a placeholder"
 
 
 @pytest.mark.parametrize("lang", prompt_languages())
