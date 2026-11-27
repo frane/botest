@@ -1,0 +1,13 @@
+# model=botest-v1-r12 @ 16e00b5ba595 calibration=v1-r12-refit
+id,lang,label,domain,words,score,attacks
+gen-mirror-69c8d3f879f35742,en,llm,essay_template,66,0.984983,
+gen-mirror-027d7703deaa5014,en,llm,forum,199,0.984975,
+gen-mirror-c5360253a5a4f050,en,llm,technical,158,0.985138,
+gen-mirror-196dd3119f350903,en,llm,forum,285,0.985265,
+gen-mirror-4bb11f852403eeb5,en,llm,technical,117,0.984913,
+gen-mirror-f152d2d44399187c,en,llm,forum,82,0.984984,
+gen-mirror-fda54586b6bdb5c8,en,llm,forum,82,0.972973,
+gen-mirror-bfa1e2bb40ffa4e7,en,llm,essay_template,113,0.985096,
+gen-mirror-12c32938d69c0c4e,en,llm,essay_template,81,0.984989,
+gen-mirror-612d1cb61b45795e,en,llm,essay_template,75,0.985155,
+gen-mirror-019fc1091f96c067,en,llm,technical,161,0.985025,

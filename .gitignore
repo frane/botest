@@ -1,4 +1,7 @@
 /target
+/app/target
+/app/.nsh
+/app/dist
 *.part
 __pycache__/
 .venv/
@@ -7,6 +10,15 @@ __pycache__/
 /eval/preference/ratings/
 /eval/runs/raid/raid_test.jsonl
 /eval/runs/raid/raid_test.csv
-/desktop/src-tauri/target
-/desktop/src-tauri/gen
-/desktop/dist
+.DS_Store
+# Gate runs: the per-language reports and score dumps are tracked, the scorer's logs are not.
+/eval/runs/**/*.err
+# Superseded local runs from rounds 8-11, measured before the precision fix; kept on disk only.
+/eval/runs/r8/
+/eval/runs/r9/
+/eval/runs/r9_attacked/
+/eval/runs/r9_en/
+/eval/runs/r9_f32/
+/eval/runs/r10/
+/eval/runs/r10_clean/
+/eval/runs/r11/
