@@ -22,3 +22,19 @@ __pycache__/
 /eval/runs/r10/
 /eval/runs/r10_clean/
 /eval/runs/r11/
+# Held-out fixtures with third-party text: fetched by fixtures/fetch.py, pinned in fixtures/heldout.lock.
+/fixtures/levels/
+/fixtures/levels_mixed/
+/fixtures/mirror_passages/
+/fixtures/splice_ontopic/
+/fixtures/splice/es.jsonl
+/fixtures/splice/fr.jsonl
+/fixtures/splice/id.jsonl
+/fixtures/splice/it.jsonl
+/fixtures/splice/ja.jsonl
+/fixtures/splice/nl.jsonl
+/fixtures/splice/pl.jsonl
+/fixtures/splice/pt.jsonl
+/fixtures/splice/ru.jsonl
+/fixtures/splice/tr.jsonl
+/fixtures/splice/zh.jsonl

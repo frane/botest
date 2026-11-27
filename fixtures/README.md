@@ -39,3 +39,18 @@ Human paragraphs (every fourth from each language, 22 in all) and a model's revi
 - `rewrite`: "Rewrite this paragraph in clear, modern prose for today's readers. Keep the meaning and the language."
 
 `pairs.jsonl` holds both texts, the pass, and the edit ratios computed by `botest-eval --write-pairs` with the same code as `botest diff`: word-level Levenshtein ratio, character-level Levenshtein ratio and Jaccard distance over word sets.
+
+## Held-out fixtures not in the repository
+
+`levels/`, `levels_mixed/`, `mirror_passages/`, `splice_ontopic/` and the `splice/` files
+other than English and German are built from the held-out test sets, which include web and
+forum text whose licences this repository has not cleared. They are kept in the private
+work repo instead, pinned by revision and sha256 in `heldout.lock`:
+
+    uv run fixtures/fetch.py            # fetch what is missing, verify everything
+    uv run fixtures/fetch.py --check    # verify what is on disk
+
+The round 16 and 17 results in `eval/PREREGISTERED_R16.md` and `eval/PREREGISTERED_R17.md`
+were measured on exactly these bytes. Reading them needs a Hugging Face token with access
+to that repo. `eval/levels/build_fixture.py` and `build_mixed.py` rebuild them from
+`training/runs/`, which is not in the repository either.
