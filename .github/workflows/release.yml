@@ -68,9 +68,13 @@ jobs:
 
       # A binary that cannot judge a text is not a release. This runs the same
       # refusal and scoring paths the tests cover, without downloading the model.
+      # No `if:` guard. There used to be one skipping aarch64 Linux unless the runner
+      # was itself arm, from when that target was cross-compiled on x86 and the binary
+      # could not be executed. The runner is native arm now, so the condition was true
+      # for all five matrix entries - a guard that reads as protecting something and
+      # protects nothing.
       - name: the binary runs
         shell: bash
-        if: matrix.target != 'aarch64-unknown-linux-gnu' || matrix.os == 'ubuntu-24.04-arm'
         run: |
           set -euo pipefail
           bin="target/${{ matrix.target }}/release/botest"
@@ -84,8 +88,135 @@ jobs:
           path: dist/*.*
           if-no-files-found: error
 
+  # Delivery two: the desktop application. Same core, no port open. It is a separate
+  # workspace with its own lockfile, built by nsh rather than cargo: nsh compiles the
+  # crate, links it against the platform host (AppKit, Win32, GTK) and writes the
+  # installable bundle, so there is no bundler configuration of ours to keep in step.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: macos
+          # 24.04, not 22.04. The older image was chosen so a GTK binary would stay
+          # portable back to the oldest glibc it was linked against, which is a real
+          # concern and a moot one here: gdk4-sys 0.11.5 requires gtk4 >= 4.14 and 22.04
+          # ships 4.6.9, so pkg-config refuses and the build never reaches the linker.
+          # The cost is stated rather than hidden: these bundles need glibc 2.39, so they
+          # do not run on a distribution older than this one.
+          - os: ubuntu-24.04
+            target: linux
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: linux toolkit
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # GTK alone is not enough: nsh's Linux runner pulls javascriptcore6-sys and
+          # soup3-sys, whose build scripts need javascriptcoregtk-6.0 >= 2.40 and
+          # libsoup-3.0. Measured by running this job's steps in a container: with only
+          # libgtk-4-dev both build scripts fail and the packager stops at
+          # "error building the Linux runner of botest-app failed".
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev \
+            libsoup-3.0-dev build-essential file
+
+      # The packager's version must match the framework crates the app asks for, and this
+      # is enforced rather than advisory: nsh 0.4.0 refuses outright - "botest-app asks
+      # for nsh-base ^0.2.0 and this nsh is 0.4.0". app/Cargo.toml asks for 0.2, so the
+      # packager is 0.2.0. Moving this line means moving those dependencies in the same
+      # commit, and measuring the window again afterwards.
+      - name: nsh
+        shell: bash
+        run: cargo install nsh-cli --version 0.2.0 --locked
+
+      # `cargo test --release --locked` passed here for weeks while running zero tests,
+      # which is the most expensive kind of green, and it was changed to a build for that
+      # reason. The window now has tests of its own - which surface is on screen, and when
+      # a result replaces the editor - so the command is back, and this time it runs
+      # something. The engine's logic is still tested in the main workspace by ci.yml.
+      - name: the app builds and its window logic holds
+        working-directory: app
+        run: cargo test --release --locked
+        shell: bash
+
+      - name: package
+        working-directory: app
+        shell: bash
+        run: nsh package --target ${{ matrix.target }} --out dist
+
+      - name: collect the bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="dist/desktop-${{ github.ref_name }}-${{ matrix.target }}"
+          mkdir -p "$out"
+          # nsh writes an .app on macOS, a directory and a .tar.gz on Linux, a
+          # directory and a .zip on Windows. Only the archives are artefacts; the
+          # unpacked forms beside them are what the archives contain.
+          find app/dist -maxdepth 2 -type f \
+            \( -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} "$out/" \;
+          # macOS has no archive of its own: the .app is a directory.
+          if [ "${{ matrix.target }}" = macos ]; then
+            ( cd app/dist && zip -qry "../../$out/botest-macos.zip" botest.app )
+          fi
+          [ -n "$(ls -A "$out")" ] || { echo "no bundles under app/dist"; find app/dist -maxdepth 3 | head -40; exit 1; }
+          cd "$out"
+          for f in *; do shasum -a 256 "$f" | cut -d' ' -f1 > "$f.sha256"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: dist/**
+          if-no-files-found: error
+
+  # Delivery three: the hosted one. There is no second codebase to build - the image
+  # runs the same binary with `serve --public` - so this job only proves the Dockerfile
+  # still builds and the container answers. It pushes to no registry: publishing is
+  # not something this workflow does.
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t botest-hosted:${{ github.ref_name }} .
+
+      # Start it with no model. It must come up, answer /health, and refuse to invent
+      # a verdict it cannot back - not crash, and not score anything either.
+      - name: the container answers
+        run: |
+          set -euo pipefail
+          # The entrypoint is overridden to skip `model fetch`: whether a 600 MB
+          # download succeeds is a question about a model host, not about this image,
+          # and the server has to come up without a model anyway.
+          docker run -d --name hosted -p 8177:8177 \
+            --entrypoint botest botest-hosted:${{ github.ref_name }} \
+            serve --public --rate-limit 60
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8177/health > /dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+          if [ "${ok:-0}" != 1 ]; then docker logs hosted; exit 1; fi
+          curl -fsS http://127.0.0.1:8177/health
+          # The text cap is part of the public delivery: 64 KB in, and a larger body
+          # must be refused rather than scored.
+          code=$(head -c 200000 /dev/zero | tr '\0' 'a' | \
+            curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- \
+            -H 'content-type: text/plain' http://127.0.0.1:8177/score)
+          echo "oversized body -> $code"
+          [ "$code" = 413 ] || { docker logs hosted; echo "expected 413 for an oversized body"; exit 1; }
+          docker logs hosted
+
   release:
-    needs: build
+    needs: [build, desktop, hosted]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -103,3 +234,16 @@ jobs:
             Binaries for ${{ github.ref_name }}. Each archive carries the licence,
             the readme and a SHA-256 file. The model is not bundled: run
             `botest model fetch` once after installing.
+
+            Two deliveries are attached, both built from this one codebase:
+
+            - the command line tool and the page it serves (`botest-*`)
+            - the desktop application (`desktop-*`: `.dmg`, `.msi`, `.deb`,
+              `.AppImage`), which scores in its own process and opens no port
+
+            The hosted delivery is not a download: it is the same binary run as
+            `botest serve --public`, and the `Dockerfile` in the repository builds it.
+
+            The desktop bundles are **not signed**. macOS and Windows will both warn
+            about that, and they are right to: an unsigned bundle is one whose
+            publisher your machine cannot verify.

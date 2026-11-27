@@ -18,8 +18,17 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
 
+  # Clippy on Windows as well as Linux, because the code that differs per platform is
+  # exactly the code the developer's machine never compiles: `symlink` has a `cfg(windows)`
+  # arm, `cache_root` reads LOCALAPPDATA, and a warning in either is invisible from macOS.
+  # A dead function behind `cfg(not(target_os = "macos"))` sat in the app crate until it
+  # was first built for another platform.
   clippy:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -28,16 +37,192 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
+  # Windows is in this matrix because the project ships a Windows package, and until it
+  # was added the Windows half of the release had never been compiled anywhere: the
+  # release workflow named the target and no job had ever run it. What this catches is
+  # the platform's own behaviour, not the tool's logic - the cache goes to LOCALAPPDATA
+  # rather than ~/.cache, `symlink_dir` is refused to an ordinary account so
+  # `model install` writes a pointer file instead, and a text file arrives with CRLF
+  # line endings that must not move a single byte offset in a report.
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Windows checkouts rewrite line endings by default, which would turn the
+          # fixtures into different bytes from the ones every hash and offset in this
+          # repository was computed against.
+          submodules: false
+      - name: keep the bytes as committed
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global core.longpaths true
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
+
+      # The binary itself, run as a person would run it, on each platform. The unit
+      # tests exercise the library; this is the only thing that proves the executable
+      # starts, finds its rules, and prints a report where the path separators, the line
+      # endings and the terminal are the platform's own. It uses the test calibration for
+      # the same reason the CLI tests do: the shipped calibration judges nothing without
+      # the model, which is correct and makes a no-model smoke test score nothing.
+      - name: the binary runs here
+        shell: bash
+        env:
+          BOTEST_CALIBRATION: crates/botest/tests/fixtures/calibration-test.json
+        run: |
+          set -euo pipefail
+          cargo build -p botest
+          # Not `[ ... ] && bin=...`: under `set -e` a false test makes the whole step
+          # exit 1, which looks exactly like the binary failing.
+          bin=target/debug/botest
+          if [ "$RUNNER_OS" = Windows ]; then bin=target/debug/botest.exe; fi
+
+          printf 'Great question! In today'"'"'s fast-paced world, effective communication plays a crucial role in fostering collaboration, innovation, and growth across every level of an organisation.\nBy leveraging these insights, teams can unlock their full potential.\n' > sample.txt
+          # Given CRLF on Windows, because that is what a file written on Windows has, and
+          # a report's offsets count bytes into the file as it actually is. The unit test
+          # covers this with a string; this covers it with a file the platform wrote.
+          if [ "$RUNNER_OS" = Windows ]; then
+            python3 -c "p='sample.txt';b=open(p,'rb').read().replace(b'\r\n',b'\n').replace(b'\n',b'\r\n');open(p,'wb').write(b)"
+          fi
+          "$bin" score --no-model --lang en sample.txt > out.json
+          python3 - <<'CHECK'
+          import json
+          d = json.load(open("out.json"))
+          assert d["doc"]["assessable"], d["doc"]
+          assert d["spans"], "no sentence was marked"
+          raw = open("sample.txt", "rb").read()
+          for s in d["spans"]:
+              got = raw[s["start"]:s["end"]].decode()
+              assert got == s["text"], f'{s["start"]}..{s["end"]} sliced {got!r}, not {s["text"]!r}'
+          print("spans", len(d["spans"]), "offsets land on the file's own bytes")
+          CHECK
+
+          # Where the model would go, with nothing installed. On Windows this must be
+          # under LOCALAPPDATA: HOME is usually unset there, and the fallback this
+          # replaced put the cache in whatever folder the terminal happened to be in, so
+          # a second invocation from a different folder downloaded 281 MB again.
+          set +e
+          path=$("$bin" model path | head -1)
+          set -e
+          echo "model path: $path"
+          if [ "$RUNNER_OS" = Windows ]; then
+            case "$path" in
+              *AppData*) ;;
+              *) echo "the cache is not under LOCALAPPDATA"; exit 1 ;;
+            esac
+          fi
+
+  # The desktop application, built and packaged on all three platforms on every push.
+  #
+  # It is here rather than only in release.yml because until this job existed the Windows
+  # and Linux packages had never been built anywhere: release.yml names all three targets
+  # and nothing had ever run two of them, so the first time they would have been tried is
+  # the moment a tag was pushed and the release was supposed to come out. The artefacts
+  # are uploaded, which also means a package can be handed to somebody without cutting a
+  # release to produce one.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: macos
+          # 24.04, not 22.04. The older image was chosen so a GTK binary would stay
+          # portable back to the oldest glibc it was linked against, which is a real
+          # concern and a moot one here: gdk4-sys 0.11.5 requires gtk4 >= 4.14 and 22.04
+          # ships 4.6.9, so pkg-config refuses and the build never reaches the linker.
+          # The cost is stated rather than hidden: these bundles need glibc 2.39, so they
+          # do not run on a distribution older than this one.
+          - os: ubuntu-24.04
+            target: linux
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: keep the bytes as committed
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: linux toolkit
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # GTK alone is not enough: nsh's Linux runner pulls javascriptcore6-sys and
+          # soup3-sys, whose build scripts need javascriptcoregtk-6.0 >= 2.40 and
+          # libsoup-3.0. Measured by running this job's steps in a container: with only
+          # libgtk-4-dev both build scripts fail and the packager stops at
+          # "error building the Linux runner of botest-app failed".
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev \
+            libsoup-3.0-dev build-essential file
+
+      # Cached by exact version: `cargo install` from source costs minutes. It must be the
+      # same version release.yml pins, or the release ships something CI never built, and
+      # it must match the nsh-base version app/Cargo.toml asks for, because the packager
+      # checks and refuses.
+      - uses: actions/cache@v4
+        id: nsh-cache
+        with:
+          path: |
+            ~/.cargo/bin/nsh
+            ~/.cargo/bin/nsh.exe
+          key: nsh-cli-0.2.0-${{ matrix.os }}
+      - name: nsh
+        if: steps.nsh-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo install nsh-cli --version 0.2.0 --locked
+
+      # This ran `cargo build` for a while, because `cargo test` here ran zero tests and
+      # reported success, which is worse than no step at all. The engine's logic is still
+      # in `crates/botest/src/app.rs` and still tested by the `test` job above. What lives
+      # here now is the window's own state: which of its two surfaces is on screen, and
+      # when a result replaces the editor. That had no tests, and the window consequently
+      # shipped scoring a text and never showing the answer. It has them now, so this
+      # builds what is about to be packaged *and* runs them.
+      - name: the app builds and its window logic holds
+        working-directory: app
+        shell: bash
+        run: cargo test --release --locked
+
+      - name: no warnings on this platform either
+        working-directory: app
+        shell: bash
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
+      - name: package
+        working-directory: app
+        shell: bash
+        run: nsh package --target ${{ matrix.target }} --out dist
+
+      - name: what came out
+        shell: bash
+        run: |
+          set -euo pipefail
+          find app/dist -maxdepth 2 \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.app' -o -name '*.exe' \) -print
+          # An empty dist means `nsh package` reported success and produced nothing, which
+          # is the failure this job exists to catch.
+          test -n "$(find app/dist -mindepth 1 -maxdepth 2 -print -quit)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: botest-app-${{ matrix.target }}
+          path: app/dist
+          if-no-files-found: error
 
   # Model-backed checks: parity against the committed reference, then the README gate.
   model:
@@ -51,7 +236,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .model
-          key: model-${{ hashFiles('crates/botest/models/placeholder.toml') }}
+          key: model-${{ hashFiles('crates/botest/models/default.toml') }}
       - run: cargo build --release -p botest
       - run: ./target/release/botest model fetch
       - uses: astral-sh/setup-uv@v6
