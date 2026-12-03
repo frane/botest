@@ -1,6 +1,7 @@
 //! Native front end over the shared detector. Scoring stays off the drawing thread.
 //! The document and its annotations share one surface; chrome uses native controls.
 mod design;
+mod vibrancy;
 
 use botest::app::{self, ModelState};
 use nsh_base::safe_area_view;
@@ -17,7 +18,6 @@ fn native(registry: &mut Registry) {
     registry.register::<App>();
     registry.assets(assets!());
 }
-const BRAND_FONT: FontAsset = asset!("BricolageGrotesque.ttf");
 const RECENT_KEY: &str = "botest.recent";
 const RECENT_MAX: usize = 30;
 const MIN_WORDS: usize = 30;
@@ -40,7 +40,7 @@ enum Phase {
     Ready,
 }
 
-/// One sentence of the text, with how machine-written it reads.
+/// One graded passage of the checked text.
 #[derive(Clone, Debug, PartialEq)]
 struct Mark {
     /// Byte offsets into the text that was checked, so the marks can be laid over it.
@@ -56,6 +56,10 @@ struct Verdict {
     headline: String,
     caveat: Option<String>,
     lang: String,
+    /// human, polished or ai; empty when the report supplies no supported grade.
+    grade: String,
+    /// "AI likelihood 84%", from the report's calibrated `ai_likelihood`; empty when absent.
+    likelihood: String,
     assessable: bool,
     marks: Vec<Mark>,
     source: String,
@@ -92,12 +96,26 @@ fn phase_of(state: ModelState) -> Phase {
     }
 }
 
+fn supported_grade(grade: Option<&str>) -> Option<&str> {
+    grade.filter(|g| matches!(*g, "human" | "polished" | "ai"))
+}
+
+fn grade_sentence(grade: Option<&str>) -> &'static str {
+    match grade {
+        Some("ai") => "Reads as AI-written",
+        Some("polished") => "Reads as AI-polished",
+        Some("human") => "Reads as human-written",
+        _ => "No writing grade available",
+    }
+}
+
 fn level_sentence(level: Option<&str>) -> &'static str {
     match level {
         Some("heavy") => "Strong machine-writing signal",
         Some("moderate") => "Some machine-writing signal",
         Some("light") => "Faint machine-writing signal",
-        _ => "No clear machine-writing signal",
+        Some("clean") => "No clear machine-writing signal",
+        _ => "No writing grade available",
     }
 }
 
@@ -120,29 +138,53 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
         return verdict;
     }
     verdict.assessable = true;
-    verdict.headline = level_sentence(doc["level"].as_str()).to_owned();
+    let grade = supported_grade(doc["grade"].as_str());
+    verdict.grade = grade.unwrap_or_default().to_owned();
     let words = doc["words"].as_u64().unwrap_or(0);
-    verdict.caveat = if words < 50 {
+    verdict.likelihood = doc["ai_likelihood"]
+        .as_f64()
+        .map(|p| format!("AI likelihood {:.0}%", (p * 100.0).round()))
+        .unwrap_or_default();
+    // The core leaves an uncoloured text under botest_core::UNDECIDED_HUMAN_WORDS without a
+    // grade: in so few words a generated message usually scores like a human one.
+    let undecided = grade.is_none() && (words as usize) < botest_core::UNDECIDED_HUMAN_WORDS;
+    verdict.headline = match grade {
+        Some(g) => grade_sentence(Some(g)),
+        None if undecided => "Too short to judge",
+        None => level_sentence(doc["level"].as_str()),
+    }
+    .to_owned();
+    verdict.caveat = if undecided {
+        Some(format!(
+            "No AI signal found, but under {} words that says little: most AI-written messages this short look the same. Orange or red would still show.",
+            botest_core::UNDECIDED_HUMAN_WORDS
+        ))
+    } else if words < 50 {
         Some("This is a short text. Its result is less reliable.".to_owned())
-    } else if doc["level"] == "clean" {
+    } else if verdict.grade == "human" || (grade.is_none() && doc["level"] == "clean") {
         Some("No clear signal was found. This does not establish a human author.".to_owned())
     } else {
         None
     };
-    verdict.marks = report["spans"]
+    // Passages carry the three-colour grade; sentence spans are the old signal and stay off screen.
+    verdict.marks = report["passages"]
         .as_array()
-        .map(|spans| {
-            spans
-                .iter()
-                .map(|span| Mark {
-                    start: span["start"].as_u64().unwrap_or(0) as usize,
-                    end: span["end"].as_u64().unwrap_or(0) as usize,
-                    text: span["text"].as_str().unwrap_or_default().to_owned(),
-                    level: span["level"].as_str().unwrap_or("clean").to_owned(),
-                    signals: span["signals"]
-                        .as_array()
-                        .map(|v| v.iter().filter_map(|x| x.as_str()).map(str::to_owned).collect())
-                        .unwrap_or_default(),
+        .map(|ps| {
+            ps.iter()
+                .filter_map(|p| {
+                    let grade = supported_grade(p["grade"].as_str())?;
+                    let start = usize::try_from(p["start"].as_u64()?).ok()?;
+                    let end = usize::try_from(p["end"].as_u64()?).ok()?;
+                    if start >= end {
+                        return None;
+                    }
+                    Some(Mark {
+                        start,
+                        end,
+                        text: text.get(start..end)?.to_owned(),
+                        level: grade.to_owned(),
+                        signals: Vec::new(),
+                    })
                 })
                 .collect()
         })
@@ -180,7 +222,13 @@ pub fn App() -> impl IntoElement {
     // so touching the text puts them away until the next check lands.
     let editing = signal(false);
 
-    set_title_bar(TitleBarStyle::Hidden, Some(px(58.0)));
+    set_title_bar(TitleBarStyle::Hidden, Some(px(52.0)));
+    // The sidebar shows the desktop through it, as Finder and Mail do; the window exists
+    // only after the first frame.
+    spawn(async move {
+        timer(Duration::from_millis(200)).await;
+        vibrancy::apply_on_main();
+    });
     spawn(async move {
         let got = blocking(app::model_state).await;
         phase.set(match got {
@@ -260,6 +308,20 @@ pub fn App() -> impl IntoElement {
     // purpose. It is spent when the reader asks, and the result is kept until the text
     // they asked about changes.
 
+    // For checking the window by hand: open with this file's text and check it once the
+    // model is ready.
+    if let Some(text) = std::env::var_os("BOTEST_OPEN").and_then(|p| std::fs::read_to_string(p).ok()) {
+        draft.set(text);
+        spawn(async move {
+            while phase.get() == Phase::Opening {
+                timer(Duration::from_millis(100)).await;
+            }
+            if phase.get() == Phase::Ready {
+                run();
+            }
+        });
+    }
+
     design::shell(
         design::Surface { draft, verdict, phase, busy, chosen, editing, waited },
         results,
@@ -330,7 +392,7 @@ fn signal_name(id: &str) -> &'static str {
 }
 
 fn is_marked(level: &str) -> bool {
-    matches!(level, "light" | "moderate" | "heavy")
+    matches!(level, "polished" | "ai")
 }
 fn stage_caption(ms: u32) -> &'static str {
     match ms {
@@ -422,11 +484,71 @@ mod tests {
     }
     #[test]
     fn length_auc_does_not_become_a_certainty_claim() {
-        let report = serde_json::json!({"lang":"en","doc":{"assessable":true,"level":"heavy","words":800,"accuracy_at_this_length":1.0},"spans":[]});
+        let report = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":800,"accuracy_at_this_length":1.0},"passages":[]});
         let verdict = verdict_from_report("source", &report);
         assert!(!verdict.headline.contains("100"));
         assert!(verdict.caveat.is_none());
     }
+    #[test]
+    fn missing_or_unknown_grade_preserves_the_document_signal() {
+        for grade in [serde_json::Value::Null, serde_json::json!("future-grade")] {
+            let report = serde_json::json!({
+                "lang": "en",
+                "doc": {"assessable": true, "grade": grade, "level": "heavy", "words": 800},
+                "passages": []
+            });
+            let verdict = verdict_from_report("source", &report);
+            assert_eq!(verdict.headline, "Strong machine-writing signal");
+            assert!(verdict.grade.is_empty());
+            assert!(!verdict.headline.contains("human"));
+        }
+        let report = serde_json::json!({"doc": {"assessable": true, "words": 100}});
+        assert_eq!(verdict_from_report("source", &report).headline, "No writing grade available");
+        assert_eq!(grade_sentence(None), "No writing grade available");
+    }
+
+    #[test]
+    fn ungraded_and_invalid_passages_do_not_become_human_results() {
+        let source = "ä valid passage";
+        let report = serde_json::json!({
+            "doc": {"assessable": true, "grade": "ai", "words": 100},
+            "passages": [
+                {"start": 0, "end": 2},
+                {"start": 0, "end": 2, "grade": "future-grade"},
+                {"start": 1, "end": 2, "grade": "ai"},
+                {"start": 0, "end": 100, "grade": "ai"},
+                {"start": 0, "end": 2, "grade": "polished"}
+            ]
+        });
+        let verdict = verdict_from_report(source, &report);
+        assert_eq!(verdict.headline, "Reads as AI-written");
+        assert_eq!(verdict.marks.len(), 1);
+        assert_eq!(verdict.marks[0].text, "ä");
+        assert_eq!(verdict.marks[0].level, "polished");
+        let rendered: String = runs(&verdict).into_iter().map(|r| r.text).collect();
+        assert_eq!(rendered, source);
+    }
+
+    #[test]
+    fn short_uncoloured_text_is_too_short_to_judge_not_human() {
+        let report = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":null,"level":"clean","words":42},"passages":[]});
+        let verdict = verdict_from_report("x", &report);
+        assert_eq!(verdict.headline, "Too short to judge");
+        assert!(verdict.caveat.unwrap().contains("under 60 words"));
+        let long = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"human","words":120},"passages":[]});
+        assert_eq!(verdict_from_report("x", &long).headline, "Reads as human-written");
+        let short_red = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":42},"passages":[]});
+        assert_eq!(verdict_from_report("x", &short_red).headline, "Reads as AI-written");
+    }
+
+    #[test]
+    fn likelihood_shows_as_a_percentage_only_when_reported() {
+        let with = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"polished","words":160,"ai_likelihood":0.841},"passages":[]});
+        assert_eq!(verdict_from_report("x", &with).likelihood, "AI likelihood 84%");
+        let without = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"polished","words":160},"passages":[]});
+        assert_eq!(verdict_from_report("x", &without).likelihood, "");
+    }
+
     #[test]
     fn document_title_uses_subject_without_changing_source() {
         assert_eq!(design::document_title("From: someone\nSubject: Delivery date\n\nHello"), "Delivery date");

@@ -38,3 +38,5 @@ __pycache__/
 /fixtures/splice/ru.jsonl
 /fixtures/splice/tr.jsonl
 /fixtures/splice/zh.jsonl
+# Real human mail (Enron, Ubuntu lists): third-party text, rebuilt by eval/realuse/human_email.py.
+/fixtures/realuse/human_email.jsonl

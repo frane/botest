@@ -139,6 +139,16 @@ pub fn accuracy_at_length(words: usize) -> f32 {
 /// all; this decides whether the answer should be presented as a firm one.
 pub const SHORT_TEXT_WORDS: usize = 50;
 
+/// Below this many words a text is never graded human: an uncoloured short text has no
+/// grade, and reads "too short to judge", not "human-written".
+///
+/// Measured on everyday email, 2026-12-02 (`eval/realuse/auroc.py`): separating 1,304
+/// held-out human emails from 1,177 generated messages, AUROC is 0.84 under 60 words and
+/// 0.98 at 60-120, the same for rounds 12, 17 and 18. Under 60 words most generated
+/// messages score like human ones, so "human" there is a guess. Orange and red stay: they
+/// are fitted to colour about 3% of human texts at any length.
+pub const UNDECIDED_HUMAN_WORDS: usize = 60;
+
 /// What `resolve_lang` reports when the text gives it nothing to go on.
 pub const UNKNOWN_LANG: &str = "und";
 
@@ -398,6 +408,7 @@ impl Engine {
                         reason: Some(reason),
                         grade_score: None,
                         grade: None,
+                        ai_likelihood: None,
                         ai_share: None,
                         polished_share: None,
                     },
@@ -609,6 +620,18 @@ impl Engine {
             (Some(g), Some(f)) => Some(g.max(f)),
             (g, _) => g,
         };
+        // In a text that reads as AI-written, a passage the model already finds polished is
+        // part of that text, not a separate lighter one: it shows red, so the colours on the
+        // page never contradict the verdict above them. Human passages stay unmarked.
+        let grade = if grade == Some(Grade::Human) && f.word_count < UNDECIDED_HUMAN_WORDS { None } else { grade };
+        let mut passages = passages;
+        if grade == Some(Grade::Ai) {
+            for p in &mut passages {
+                if p.grade == Some(Grade::Polished) {
+                    p.grade = Some(Grade::Ai);
+                }
+            }
+        }
 
         let paragraphs = f
             .units
@@ -738,6 +761,9 @@ impl Engine {
                 reason: None,
                 grade_score,
                 grade,
+                ai_likelihood: grade_score
+                    .and_then(|g| calibration::ai_likelihood(&self.calibration.version, g, f.word_count))
+                    .map(round),
                 ai_share,
                 polished_share,
             },

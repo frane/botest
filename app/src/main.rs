@@ -13,9 +13,7 @@ use nsh_platform_windows as platform;
 fn main() -> impl std::process::Termination {
     env_logger::init();
     platform::run_app(
-        platform::AppSource::Rust(
-            platform::Root::of::<botest_app::App>().font(&include_bytes!("../assets/BricolageGrotesque.ttf")[..]),
-        ),
+        platform::AppSource::Rust(platform::Root::of::<botest_app::App>()),
         platform::AppOptions {
             title: "botest".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]

@@ -51,6 +51,11 @@ pub struct DocOut {
     /// run or the calibration carries no cuts for the language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grade: Option<Grade>,
+    /// Calibrated chance (0-1) that a text with this score and length is machine-written,
+    /// at equal priors: the share of generated texts among those in the fit set that score
+    /// like it. None when no table was fitted for this calibration version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_likelihood: Option<f32>,
     /// Share of the graded words in passages coloured ai: how much of the text reads as
     /// generated. None when there are no graded passages.
     #[serde(default, skip_serializing_if = "Option::is_none")]

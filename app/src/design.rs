@@ -17,34 +17,51 @@ pub(super) struct Surface {
 fn gray(light: f32, night: f32) -> Hsla {
     hsla(0.0, 0.0, if dark() { night } else { light }, 1.0)
 }
+/// The content pane: the white (or the dark grey) of a Mac document window.
 fn paper() -> Hsla {
-    gray(1.0, 0.075)
+    gray(1.0, 0.118)
 }
+/// Side panels sit on the window material, so they paint nothing of their own.
 fn panel() -> Hsla {
-    gray(0.975, 0.10)
+    hsla(0.0, 0.0, 0.0, 0.0)
 }
 fn ink() -> Hsla {
-    gray(0.075, 0.94)
+    gray(0.11, 0.92)
 }
 fn secondary() -> Hsla {
-    gray(0.42, 0.66)
+    gray(0.50, 0.62)
 }
 fn line() -> Hsla {
-    gray(0.90, 0.20)
+    if dark() { hsla(0.0, 0.0, 1.0, 0.10) } else { hsla(0.0, 0.0, 0.0, 0.09) }
 }
-fn signal_color() -> Hsla {
-    hsla(13.0 / 360.0, 1.0, if dark() { 0.65 } else { 0.55 }, 1.0)
+/// A control's resting fill, as AppKit's push buttons and selected sidebar rows use.
+fn fill() -> Hsla {
+    if dark() { hsla(0.0, 0.0, 1.0, 0.10) } else { hsla(0.0, 0.0, 0.0, 0.06) }
 }
-// Sentence tiers are not validated on mixed-authorship text. Selection is UI focus.
-fn wash(marked: bool, selected: bool) -> Hsla {
-    let alpha = if !marked {
-        0.0
-    } else if selected {
-        0.26
-    } else {
-        0.12
+/// The system accent (blue).
+fn accent() -> Hsla {
+    hsla(211.0 / 360.0, 1.0, if dark() { 0.52 } else { 0.50 }, 1.0)
+}
+/// The system's own red and orange, the colours a Mac reader already knows.
+fn grade_color(grade: &str) -> Hsla {
+    match grade {
+        "ai" => hsla(3.0 / 360.0, 1.0, if dark() { 0.61 } else { 0.59 }, 1.0),
+        "polished" => hsla(35.0 / 360.0, 1.0, if dark() { 0.52 } else { 0.50 }, 1.0),
+        _ => secondary(),
+    }
+}
+/// A highlighter pass over the text, from nothing (human) through amber to red.
+fn wash(grade: &str, marked: bool, selected: bool) -> Hsla {
+    if !marked {
+        return hsla(0.0, 0.0, 0.0, 0.0);
+    }
+    let (hue, light) = if grade == "ai" { (3.0, 0.60) } else { (42.0, 0.52) };
+    let alpha = match (selected, dark()) {
+        (true, _) => 0.34,
+        (false, true) => 0.22,
+        (false, false) => 0.17,
     };
-    hsla(13.0 / 360.0, 1.0, if dark() { 0.60 } else { 0.55 }, alpha)
+    hsla(hue / 360.0, 1.0, light, alpha)
 }
 
 fn current(s: Surface) -> bool {
@@ -87,82 +104,91 @@ pub(super) fn shell(
         limits.set(false);
     });
 
-    view().flex_1().bg(paper).text_color(ink).child(
+    view().flex_1().text_color(ink).child(
         safe_area_view()
             .flex_1()
-            .flex_col()
-            .child(
-                view()
-                    .h(px(58.0))
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .pl(move || px(title_bar().left.0 + 16.0))
-                    .pr(move || px(title_bar().right.0 + 18.0))
-                    .gap_3()
-                    .border_b_1()
-                    .border_b_color(line)
-                    .window_drag(true)
-                    .child(
-                        text("botest")
-                            .font_family(BRAND_FONT.family)
-                            .text_size(px(25.0))
-                            .letter_spacing(px(-1.1))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .child(view().w(px(1.0)).h(px(16.0)).mx_2().bg(line))
-                    .child(action(|| "Recent texts".to_owned(), move || history.set(!history.get()), false))
-                    .child(view().flex_1())
-                    .child(when(
-                        move || current(s),
-                        move || action(|| "Edit text".to_owned(), move || s.editing.set(true), false),
-                    ))
-                    .child(when(move || !history.get(), move || action(|| "New text".to_owned(), new_text, false))),
-            )
+            .flex_row()
+            .child(when(move || history.get(), move || history_rail(s, results, recent, selected, new_text)))
             .child(
                 view()
                     .flex_1()
-                    .min_h(px(0.0))
-                    .flex_row()
-                    .child(when(move || history.get(), move || history_rail(s, results, recent, selected, new_text)))
-                    .child(workspace(s, overview, marks, limits, run))
-                    .child(when(move || aside_visible(s, overview), move || overview_panel(s, limits))),
-            )
-            .child(
-                view()
-                    .h(px(31.0))
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .px_5()
-                    .border_t_1()
-                    .border_t_color(line)
-                    .child(text("Local analysis").text_size(px(10.0)).text_color(secondary))
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex_col()
+                    .bg(paper)
+                    .child(toolbar(s, history, new_text))
                     .child(
-                        text("A signal in the writing, not evidence about a person.")
-                            .text_size(px(10.0))
-                            .text_color(secondary),
+                        view()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .flex_row()
+                            .child(workspace(s, overview, marks, limits, run))
+                            .child(when(move || aside_visible(s, overview), move || overview_panel(s, limits))),
                     ),
             ),
     )
 }
 
+/// The unified title bar: the text's name on the left, its few actions on the right.
+fn toolbar(s: Surface, history: Signal<bool>, new_text: impl Fn() + Copy + 'static) -> impl IntoElement {
+    view()
+        .h(px(52.0))
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .pl(move || px(if history.get() { 20.0 } else { title_bar().left.0 + 12.0 }))
+        .pr(px(14.0))
+        .border_b_1()
+        .border_b_color(line)
+        .window_drag(true)
+        .child(when(move || !history.get(), move || action(|| "Sidebar".to_owned(), move || history.set(true), false)))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(
+                    text(move || document_title(&s.draft.get()))
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .number_of_lines(1),
+                )
+                .child(
+                    text(move || {
+                        let n = s.draft.get().split_whitespace().count();
+                        let lang = s.verdict.get().lang;
+                        if current(s) && !lang.is_empty() {
+                            format!("{}  ·  {n} words", lang.to_uppercase())
+                        } else if n > 0 {
+                            format!("{n} words")
+                        } else {
+                            String::new()
+                        }
+                    })
+                    .text_size(px(11.0))
+                    .text_color(secondary),
+                ),
+        )
+        .child(when(move || current(s), move || action(|| "Edit".to_owned(), move || s.editing.set(true), false)))
+        .child(action(|| "New".to_owned(), new_text, false))
+}
+
+/// A Mac push button: system font at 13 points, a quiet fill, the accent when it is the default.
 fn action(label: impl Fn() -> String + Copy + 'static, press: impl Fn() + 'static, filled: bool) -> impl IntoElement {
     view()
-        .h(px(32.0))
-        .px_3()
-        .rounded(px(5.0))
+        .h(px(28.0))
+        .px(px(12.0))
+        .rounded(px(6.0))
         .items_center()
         .justify_center()
         .role(|| AccessibilityRole::Button)
         .label(label)
-        .bg(move || if filled { ink() } else { hsla(0.0, 0.0, 0.0, 0.0) })
-        .text_color(move || if filled { paper() } else { secondary() })
-        .hover(|s| s.opacity(0.75))
-        .active(|s| s.opacity(0.6))
+        .bg(move || if filled { accent() } else { fill() })
+        .text_color(move || if filled { hsla(0.0, 0.0, 1.0, 1.0) } else { ink() })
+        .hover(|s| s.opacity(0.85))
+        .active(|s| s.opacity(0.7))
         .on_press(press)
-        .child(text(label).text_size(px(12.0)).font_weight(FontWeight::MEDIUM))
+        .child(text(label).text_size(px(13.0)))
 }
 
 fn history_rail(
@@ -172,48 +198,66 @@ fn history_rail(
     selected: Signal<Option<usize>>,
     new_text: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
+    let row = |label: &'static str| text(label).text_size(px(13.0));
     view()
-        .w(px(208.0))
+        .w(px(240.0))
         .flex_none()
         .h_full()
         .bg(panel)
         .border_r_1()
         .border_r_color(line)
-        .child(view().px_4().pt_5().pb_4().child(action(|| "+  New text".to_owned(), new_text, true)))
+        // The traffic lights live here, as in Mail and Notes.
+        .child(view().h(px(52.0)).flex_none().window_drag(true))
+        .child(
+            view()
+                .mx_2()
+                .px_3()
+                .h(px(30.0))
+                .justify_center()
+                .rounded(px(6.0))
+                .role(|| AccessibilityRole::Button)
+                .label("New text")
+                .hover(|st| st.bg(fill()))
+                .on_press(new_text)
+                .child(row("New text")),
+        )
         .child(
             view()
                 .px_5()
-                .pb_3()
-                .child(text("Recent texts").text_size(px(11.0)).font_weight(FontWeight::MEDIUM).text_color(secondary)),
+                .pt_4()
+                .pb_1()
+                .child(text("Recent").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)),
         )
         .child(when(
             move || recent.get().is_empty(),
             move || {
-                view().px_5().child(
-                    text("Texts you check appear here.")
-                        .text_size(px(12.0))
-                        .line_height(px(19.0))
-                        .text_color(secondary),
-                )
+                view().px_5().pt_1().child(text("Checked texts appear here.").text_size(px(12.0)).text_color(secondary))
             },
         ))
         .child(scroll().flex_1().child(view().px_2().child(each(
             move || recent.get().into_iter().enumerate().collect::<Vec<_>>(),
-            |(i, _): &(usize, String)| *i,
+            // Keyed by the text, not its position: a new text at the top shifts every row.
+            |(_, source): &(usize, String)| source.clone(),
             move |row, _| {
-                let (i, source) = row.get();
+                let (_, source) = row.get();
+                let (here, there) = (source.clone(), source.clone());
+                let index = move |t: &str| recent.get().iter().position(|x| x == t);
                 let title = document_title(&source);
-                let words = source.split_whitespace().count();
+                let grade = results.get().into_iter().find(|v| v.source == source).map(|v| v.grade).unwrap_or_default();
                 view()
                     .px_3()
-                    .py_3()
-                    .mb_1()
-                    .rounded(px(5.0))
-                    .gap_1()
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
                     .role(|| AccessibilityRole::Button)
                     .label(title.clone())
-                    .bg(move || if selected.get() == Some(i) { gray(0.925, 0.17) } else { panel() })
-                    .hover(|style| style.opacity(0.7))
+                    .bg(
+                        move || {
+                            if selected.get().is_some() && selected.get() == index(&here) { fill() } else { panel() }
+                        },
+                    )
                     .on_press(move || {
                         if s.busy.get() {
                             return;
@@ -222,13 +266,18 @@ fn history_rail(
                         s.verdict.set(results.get().into_iter().find(|v| v.source == source).unwrap_or_default());
                         s.editing.set(false);
                         s.chosen.set(None);
-                        selected.set(Some(i));
+                        selected.set(index(&there));
                     })
-                    .child(text(title).text_size(px(12.0)).font_weight(FontWeight::MEDIUM).number_of_lines(2))
-                    .child(text(format!("{words} words")).text_size(px(10.0)).text_color(secondary))
+                    .child(text(title).flex_1().text_size(px(13.0)).number_of_lines(1))
+                    .child(view().w(px(7.0)).h(px(7.0)).rounded_full().flex_none().bg(move || {
+                        if grade == "ai" || grade == "polished" {
+                            grade_color(&grade)
+                        } else {
+                            hsla(0.0, 0.0, 0.0, 0.0)
+                        }
+                    }))
             },
         ))))
-        .child(view().px_5().py_4().child(text("Saved on this device").text_size(px(10.0)).text_color(secondary)))
 }
 
 fn workspace(
@@ -244,63 +293,25 @@ fn workspace(
         .h_full()
         .bg(paper)
         .child(when(
-            move || !s.draft.get().is_empty(),
+            move || {
+                current(s) && s.verdict.get().assessable && !s.verdict.get().marks.iter().all(|m| !is_marked(&m.level))
+            },
             move || {
                 view()
-                    .h(px(62.0))
-                    .flex_none()
-                    .px_6()
                     .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_b_color(line)
-                    .child(
-                        view()
-                            .gap_1()
-                            .child(
-                                text(move || document_title(&s.draft.get()))
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .number_of_lines(1),
-                            )
-                            .child(
-                                text(move || {
-                                    let n = s.draft.get().split_whitespace().count();
-                                    let lang = s.verdict.get().lang;
-                                    if current(s) && !lang.is_empty() {
-                                        format!("{lang}  ·  {n} words")
-                                    } else if n > 0 {
-                                        format!("{n} words")
-                                    } else {
-                                        "Text detection".to_owned()
-                                    }
-                                })
-                                .text_size(px(10.0))
-                                .text_color(secondary),
-                            ),
-                    )
-                    .child(when(
-                        move || current(s) && s.verdict.get().assessable,
-                        move || {
-                            view()
-                                .flex_row()
-                                .gap_1()
-                                .child(action(
-                                    move || {
-                                        if marks.get() { "Show original".to_owned() } else { "Show marks".to_owned() }
-                                    },
-                                    move || marks.set(!marks.get()),
-                                    false,
-                                ))
-                                .child(action(
-                                    move || {
-                                        if overview.get() { "Hide result".to_owned() } else { "Show result".to_owned() }
-                                    },
-                                    move || overview.set(!overview.get()),
-                                    false,
-                                ))
-                        },
+                    .justify_end()
+                    .gap_2()
+                    .px_6()
+                    .pt_3()
+                    .child(action(
+                        move || if marks.get() { "Hide colours".to_owned() } else { "Show colours".to_owned() },
+                        move || marks.set(!marks.get()),
+                        false,
+                    ))
+                    .child(action(
+                        move || if overview.get() { "Hide details".to_owned() } else { "Show details".to_owned() },
+                        move || overview.set(!overview.get()),
+                        false,
                     ))
             },
         ))
@@ -350,7 +361,7 @@ fn workspace(
 }
 
 fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
-    view().flex_1().min_h(px(0.0)).px_8().py_6().items_center().justify_center().bg(panel).child(
+    view().flex_1().min_h(px(0.0)).px_8().py_6().items_center().justify_center().bg(paper).child(
         view()
             .w_full()
             .max_w(px(740.0))
@@ -362,15 +373,9 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                         .items_center()
                         .gap_3()
                         .pb_2()
+                        .child(text("Check a text").text_size(px(26.0)).font_weight(FontWeight::BOLD))
                         .child(
-                            text("A closer look at the writing.")
-                                .font_family(BRAND_FONT.family)
-                                .text_size(px(31.0))
-                                .letter_spacing(px(-1.0))
-                                .font_weight(FontWeight::SEMIBOLD),
-                        )
-                        .child(
-                            text("Paste a text to inspect it for machine-writing signals.")
+                            text("Paste it below. The check runs on this device; your text stays here.")
                                 .text_size(px(13.0))
                                 .line_height(px(21.0))
                                 .text_color(secondary),
@@ -381,11 +386,10 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                 view()
                     .w_full()
                     .h(move || px((window().height.0 - 385.0).clamp(200.0, 420.0)))
-                    .rounded(px(12.0))
+                    .rounded(px(10.0))
                     .border_1()
                     .border_color(line)
                     .bg(paper)
-                    .shadow_sm()
                     .overflow_hidden()
                     .child(
                         input()
@@ -429,8 +433,8 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                             )
                             .child(
                                 view()
-                                    .h(px(36.0))
-                                    .px_5()
+                                    .h(px(28.0))
+                                    .px(px(14.0))
                                     .rounded(px(6.0))
                                     .items_center()
                                     .justify_center()
@@ -438,9 +442,9 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                                     .label("Check text")
                                     .bg(move || {
                                         if s.draft.get().split_whitespace().count() >= MIN_WORDS {
-                                            ink()
+                                            accent()
                                         } else {
-                                            gray(0.78, 0.3)
+                                            fill()
                                         }
                                     })
                                     .on_press(move || {
@@ -449,10 +453,15 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                                         }
                                     })
                                     .child(
-                                        text("Check text  ↗")
-                                            .text_size(px(12.0))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(paper),
+                                        text("Check").text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(
+                                            move || {
+                                                if s.draft.get().split_whitespace().count() >= MIN_WORDS {
+                                                    hsla(0.0, 0.0, 1.0, 1.0)
+                                                } else {
+                                                    secondary()
+                                                }
+                                            },
+                                        ),
                                     ),
                             ),
                     ),
@@ -470,7 +479,7 @@ fn composer(s: Surface, run: impl Fn() + Copy + 'static) -> impl IntoElement {
                         },
                         false,
                     ))
-                    .child(text("Runs on your device").text_size(px(10.0)).text_color(secondary)),
+                    .child(text("⌘↩ to check").text_size(px(11.0)).text_color(secondary)),
             ),
     )
 }
@@ -507,10 +516,11 @@ fn result_document(s: Surface, overview: Signal<bool>, marks: Signal<bool>, limi
                             move |row, _| {
                                 let r = row.get();
                                 let mark = r.mark.filter(|_| is_marked(&r.level));
+                                let grade = r.level.clone();
                                 text(r.text)
                                     .bg(move || {
                                         if marks.get() {
-                                            wash(mark.is_some(), mark.is_some() && s.chosen.get() == mark)
+                                            wash(&grade, mark.is_some(), mark.is_some() && s.chosen.get() == mark)
                                         } else {
                                             hsla(0.0, 0.0, 0.0, 0.0)
                                         }
@@ -527,30 +537,28 @@ fn result_document(s: Surface, overview: Signal<bool>, marks: Signal<bool>, limi
                 .child(when(
                     move || s.verdict.get().assessable && !s.verdict.get().marks.is_empty(),
                     || {
-                        text("Sentence marks are tentative. They cannot reliably locate generated writing in mixed-authorship text.")
+                        text("Red: passage reads as AI-written. Orange: AI-polished. Unmarked text may be unassessed or have no detected signal. Passage colours are less reliable than the whole-text result.")
                             .text_size(px(11.0))
                             .line_height(px(18.0))
                             .text_color(secondary)
                     },
                 ))
-                .child(action(|| "Edit this text".to_owned(), move || s.editing.set(true), false)),
         ),
     )
 }
 
 fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
-    scroll().w(px(280.0)).flex_none().h_full().bg(panel).border_l_1().border_l_color(line).child(
+    scroll().w(px(290.0)).flex_none().h_full().bg(paper).border_l_1().border_l_color(line).child(
         view()
             .p_5()
             .gap_5()
-            .child(text("Overview").text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD))
-            .child(view().p_4().rounded(px(8.0)).bg(paper).border_1().border_color(line).child(assessment(s, limits)))
+            .child(assessment(s, limits))
             .child(when(
                 move || s.verdict.get().assessable,
                 move || {
                     view()
                         .gap_3()
-                        .child(text("Marked passages").text_size(px(12.0)).font_weight(FontWeight::MEDIUM))
+                        .child(text("Coloured passages").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
                         .child(
                             view()
                                 .flex_row()
@@ -563,10 +571,10 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                                     .text_size(px(30.0))
                                     .font_weight(FontWeight::MEDIUM),
                                 )
-                                .child(text("sentences to inspect").text_size(px(11.0)).text_color(secondary)),
+                                .child(text(move || format!("of {} passages coloured", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
                         )
                         .child(
-                            text("A mark is a suggestion to look closer. It does not establish who wrote a sentence.")
+                            text("Red reads as AI-written, orange as AI-polished. Passages are less certain than the whole text.")
                                 .text_size(px(12.0))
                                 .line_height(px(20.0))
                                 .text_color(secondary),
@@ -575,7 +583,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                             move || s.verdict.get().marks.iter().any(|m| is_marked(&m.level)),
                             move || {
                                 action(
-                                    || "Inspect the first passage →".to_owned(),
+                                    || "Go to the first".to_owned(),
                                     move || {
                                         let first = s.verdict.get().marks.iter().position(|m| is_marked(&m.level));
                                         s.chosen.set(first);
@@ -591,7 +599,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                 move || s.chosen.get().is_none(),
                 || {
                     view().pt_4().border_t_1().border_t_color(line).child(
-                        text("Select a marked sentence in the document to inspect it here.")
+                        text("Click a coloured passage to see it here.")
                             .text_size(px(12.0))
                             .line_height(px(20.0))
                             .text_color(secondary),
@@ -604,13 +612,15 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
 fn assessment(s: Surface, limits: Signal<bool>) -> impl IntoElement {
     view().gap_3()
         .child(view().flex_row().items_center().gap_2()
-            .child(view().w(px(7.0)).h(px(7.0)).rounded_full().bg(move || if s.verdict.get().assessable { signal_color() } else { secondary() }))
-            .child(text("Document result").text_size(px(10.0)).font_weight(FontWeight::MEDIUM).text_color(secondary)))
+            .child(view().w(px(10.0)).h(px(10.0)).rounded_full().bg(move || if s.verdict.get().assessable { grade_color(&s.verdict.get().grade) } else { secondary() }))
+            .child(text("Whole text").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)))
         .child(text(move || { let v=s.verdict.get();v.error.unwrap_or(v.headline) }).text_size(px(22.0)).letter_spacing(px(-0.5)).line_height(px(28.0)).font_weight(FontWeight::SEMIBOLD))
+        .child(when(move || { let v=s.verdict.get(); v.assessable && !v.likelihood.is_empty() }, move || text(move || s.verdict.get().likelihood).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD)))
         .child(text(move || { let v=s.verdict.get(); if !v.assessable { "Your text was not assessed.".to_owned() } else { v.caveat.unwrap_or_else(|| "This is a measurement of the writing, not proof of its author.".to_owned()) } }).text_size(px(12.0)).line_height(px(20.0)).text_color(secondary))
         .child(action(move || if limits.get() { "Hide limitations".to_owned() } else { "How to read this result".to_owned() },move || limits.set(!limits.get()),false))
         .child(when(move || limits.get(), || {
             view().pt_3().border_t_1().border_t_color(line).gap_3()
+                .child(text("AI likelihood: of the texts with this score and length in our tests, half human and half AI-written, the share that were AI-written. It is not proof of who wrote this one.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
                 .child(text("No signal does not establish a human author. Short text and light editing by a model are harder to assess.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
                 .child(text("Current evaluation does not reliably separate human and generated sentences within mixed-authorship text. Marks are tentative; the document result is a different measurement.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
         }))
@@ -633,7 +643,7 @@ fn selected_passage(s: Surface) -> impl IntoElement {
                 .child(text("Selected passage").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD))
                 .child(action(|| "Close".to_owned(), move || s.chosen.set(None), false)),
         )
-        .child(text("Tentative sentence mark").text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
+        .child(text(move || match selected().map(|m| m.level) { Some(g) if g == "ai" => "Passage reads as AI-written".to_owned(), Some(_) => "Passage reads as AI-polished".to_owned(), None => String::new() }).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
         .child(
             text(move || {
                 selected()
@@ -645,7 +655,7 @@ fn selected_passage(s: Surface) -> impl IntoElement {
                             .filter(|name| *name != "a recurring pattern")
                             .collect();
                         if observations.is_empty() {
-                            "The model has no phrase-level explanation for this mark.".to_owned()
+                            "This passage was scored on its own. Passage colours are less reliable than the whole-text result.".to_owned()
                         } else {
                             format!(
                                 "Also observed: {}. These patterns do not explain the model score.",

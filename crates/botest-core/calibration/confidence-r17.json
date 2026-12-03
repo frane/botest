@@ -1,0 +1,46 @@
+{
+ "for_calibration": "v1-r17",
+ "rule": "Fit a calibrated AI likelihood on a model's grade_score: of the texts scoring like this one, what share were generated. Monotone (isotonic) in the score within each length band, pooled over languages, at equal priors (human and generated sides weighted to the same total), so the number answers \"how much more like generated text than human text is this\", not \"how common is AI\".",
+ "bands": [
+  30,
+  60,
+  120
+ ],
+ "cuts": [
+  0.042,
+  0.05,
+  0.08,
+  0.15,
+  0.3,
+  1.0
+ ],
+ "table": [
+  [
+   0.183,
+   0.286,
+   0.567,
+   0.647,
+   0.826,
+   0.919,
+   0.919
+  ],
+  [
+   0.135,
+   0.347,
+   0.53,
+   0.789,
+   0.84,
+   0.934,
+   0.98
+  ],
+  [
+   0.092,
+   0.475,
+   0.626,
+   0.682,
+   0.841,
+   0.954,
+   0.996
+  ]
+ ]
+}

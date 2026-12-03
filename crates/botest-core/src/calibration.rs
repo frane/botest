@@ -25,7 +25,31 @@ const SENTENCE_MARK: &str = include_str!("../calibration/sentence-mark-r12.json"
 /// sha256-verified and cannot be edited. Produced by `eval/levels/fit_colours.py` on the
 /// release binary's own scores; each applied only to the calibration version named inside,
 /// so a model whose version none of them names gets no colours rather than wrong ones.
-const GRADES: &[&str] = &[include_str!("../calibration/grade-r12.json"), include_str!("../calibration/grade-r17.json")];
+const GRADES: &[&str] = &[include_str!("../calibration/grade-r12.json"), include_str!("../calibration/grade-r17.json"), include_str!("../calibration/grade-r18.json")];
+
+/// Calibrated AI likelihood tables, fitted by `eval/realuse/fit_confidence.py` on data held
+/// out of every test set; each applies only to the calibration version named inside.
+const LIKELIHOODS: &[&str] = &[include_str!("../calibration/confidence-r17.json")];
+
+#[derive(Debug, Deserialize)]
+struct LikelihoodFile {
+    for_calibration: String,
+    bands: Vec<usize>,
+    cuts: Vec<f32>,
+    table: Vec<Vec<f32>>,
+}
+
+/// Of the texts in the fit set with this length band and score bin, the share that were
+/// machine-written, at equal priors (0-1). None when no table was fitted for `version`
+/// or the text is below the shortest band.
+pub fn ai_likelihood(version: &str, grade_score: f32, words: usize) -> Option<f32> {
+    static TABLES: std::sync::OnceLock<Vec<LikelihoodFile>> = std::sync::OnceLock::new();
+    let tables = TABLES.get_or_init(|| LIKELIHOODS.iter().filter_map(|t| serde_json::from_str(t).ok()).collect());
+    let t = tables.iter().find(|t| t.for_calibration == version)?;
+    let band = t.bands.iter().filter(|&&b| words >= b).count().checked_sub(1)?;
+    let bin = t.cuts.iter().filter(|&&c| grade_score >= c).count();
+    t.table.get(band)?.get(bin).copied()
+}
 
 #[derive(Debug, Clone, Deserialize)]
 struct GradeFile {
@@ -262,6 +286,15 @@ impl Calibration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn likelihood_applies_only_to_its_version_and_rises_with_score() {
+        assert_eq!(ai_likelihood("v1-r12", 2.9, 200), None);
+        assert_eq!(ai_likelihood("v1-r17", 2.9, 20), None);
+        let floor = ai_likelihood("v1-r17", 0.04, 200).unwrap();
+        let high = ai_likelihood("v1-r17", 2.9, 200).unwrap();
+        assert!(floor < 0.2 && high > 0.9, "{floor} {high}");
+    }
 
     #[test]
     fn embedded_calibration_is_valid() {
