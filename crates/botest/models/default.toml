@@ -5,8 +5,8 @@
 # model.toml. They cannot drift apart because they are the same bytes.
 
 name = "botest-v1-r17"
-repo = ""
-revision = ""
+repo = "fbandov/botest"
+revision = "fa23078faf29a13bf5fe88d9d66bc0c497a58980"
 format = "candle-modernbert-token"
 quant = "f32"
 storage = "fp16"
