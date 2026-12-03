@@ -29,7 +29,7 @@ const GRADES: &[&str] = &[include_str!("../calibration/grade-r12.json"), include
 
 /// Calibrated AI likelihood tables, fitted by `eval/realuse/fit_confidence.py` on data held
 /// out of every test set; each applies only to the calibration version named inside.
-const LIKELIHOODS: &[&str] = &[include_str!("../calibration/confidence-r17.json")];
+const LIKELIHOODS: &[&str] = &[include_str!("../calibration/confidence-r12.json"), include_str!("../calibration/confidence-r17.json")];
 
 #[derive(Debug, Deserialize)]
 struct LikelihoodFile {
@@ -289,7 +289,8 @@ mod tests {
 
     #[test]
     fn likelihood_applies_only_to_its_version_and_rises_with_score() {
-        assert_eq!(ai_likelihood("v1-r12", 2.9, 200), None);
+        assert_eq!(ai_likelihood("v1-r0", 2.9, 200), None);
+        assert!(ai_likelihood("v1-r12-refit", 2.9, 200).unwrap() > 0.9);
         assert_eq!(ai_likelihood("v1-r17", 2.9, 20), None);
         let floor = ai_likelihood("v1-r17", 0.04, 200).unwrap();
         let high = ai_likelihood("v1-r17", 2.9, 200).unwrap();
