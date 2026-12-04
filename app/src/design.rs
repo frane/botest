@@ -558,7 +558,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                 move || {
                     view()
                         .gap_3()
-                        .child(text("Marked text").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
+                        .child(text("Marked passages").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
                         .child(
                             view()
                                 .flex_row()
@@ -574,7 +574,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                                 .child(text(move || format!("of {} passages marked", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
                         )
                         .child(
-                            text("The verdict is for the whole text, so all of it is marked in its colour.")
+                            text("Each passage is marked by its own reading. Unmarked passages showed no AI signal.")
                                 .text_size(px(12.0))
                                 .line_height(px(20.0))
                                 .text_color(secondary),
