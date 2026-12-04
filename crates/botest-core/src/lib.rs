@@ -149,6 +149,9 @@ pub const SHORT_TEXT_WORDS: usize = 50;
 /// are fitted to colour about 3% of human texts at any length.
 pub const UNDECIDED_HUMAN_WORDS: usize = 60;
 
+/// Smallest window a passage is scored in. See `passages` in `Engine::report`.
+pub const WINDOW_WORDS: usize = 60;
+
 /// What `resolve_lang` reports when the text gives it nothing to go on.
 pub const UNKNOWN_LANG: &str = "und";
 
@@ -557,14 +560,19 @@ impl Engine {
             .and_then(|p| (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32));
 
         // Passages from overlapping windows. Every run of neighbouring judged sentences that
-        // reaches the model's word floor is scored on its own (the shortest such run from each
+        // reaches WINDOW_WORDS is scored on its own (the shortest such run from each
         // sentence, and the next longer one), and each sentence takes the strongest score of
         // any window it sits in. One fixed cut into blocks of about four sentences averaged a
         // strong line with weak ones: in a real generated email the same sentences scored
         // 0.04 in one block and 2.76 grouped differently. Neighbouring sentences with the same
         // colour then form one passage.
-        let floor = self.min_words_for_model(&lang);
+        // Windows of at least WINDOW_WORDS: at the model's 30-word floor a window spiked to
+        // the top score on a third of human German emails and on a news report; at 60 words
+        // those stayed at the floor and the generated emails stayed flagged. A text shorter
+        // than that is one window.
         let js: Vec<&S> = sents.iter().filter(|s| s.judged).collect();
+        let total: usize = js.iter().map(|s| s.words).sum();
+        let floor = WINDOW_WORDS.max(self.min_words_for_model(&lang)).min(total.max(1));
         let mut best = vec![f32::NEG_INFINITY; js.len()];
         if let (Some(sc), true) = (&self.scorer, tokens.is_some()) {
             let mut seen = std::collections::HashSet::new();
