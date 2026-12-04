@@ -188,7 +188,10 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
                     if start >= end {
                         return None;
                     }
-                    let grade = if verdict.grade == "ai" && grade == "polished" { "ai" } else { grade };
+                    // The verdict is for the whole text, so the page shows the whole text in
+                    // its colour; a lone highlighted sentence under "AI-written" read as if the
+                    // rest were human.
+                    let grade = if verdict.grade == "ai" || verdict.grade == "polished" { verdict.grade.as_str() } else { grade };
                     Some(Mark {
                         start,
                         end,
@@ -559,6 +562,9 @@ mod tests {
             "passages":[{"start":0,"end":1,"grade":"polished"}]});
         let v = verdict_from_report("xy", &r(0.954));
         assert_eq!((v.headline.as_str(), v.grade.as_str(), v.marks[0].level.as_str()), ("Very likely AI-written", "ai", "ai"));
+        let both = serde_json::json!({"lang":"de","doc":{"assessable":true,"words":142,"ai_likelihood":0.954},
+            "passages":[{"start":0,"end":1,"grade":"polished"},{"start":1,"end":2,"grade":"human"}]});
+        assert!(verdict_from_report("xy", &both).marks.iter().all(|m| m.level == "ai"));
         let v = verdict_from_report("xy", &r(0.6));
         assert_eq!((v.headline.as_str(), v.grade.as_str()), ("Possibly AI-written", "polished"));
         let v = verdict_from_report("xy", &r(0.1));
