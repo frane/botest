@@ -148,12 +148,22 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
     // The core leaves an uncoloured text under botest_core::UNDECIDED_HUMAN_WORDS without a
     // grade: in so few words a generated message usually scores like a human one.
     let undecided = grade.is_none() && (words as usize) < botest_core::UNDECIDED_HUMAN_WORDS;
-    verdict.headline = match grade {
-        Some(g) => grade_sentence(Some(g)),
-        None if undecided => "Too short to judge",
-        None => level_sentence(doc["level"].as_str()),
+    let p = doc["ai_likelihood"].as_f64();
+    verdict.headline = match (p, grade) {
+        // One number decides both the words and the colour, so they cannot disagree.
+        (Some(p), _) if p >= 0.9 => "Very likely AI-written",
+        (Some(p), _) if p >= 0.7 => "Likely AI-written",
+        (Some(p), _) if p >= 0.5 => "Possibly AI-written",
+        (Some(_), _) if undecided => "Too short to judge",
+        (Some(_), _) => "No clear AI signal",
+        (None, Some(g)) => grade_sentence(Some(g)),
+        (None, None) if undecided => "Too short to judge",
+        (None, None) => level_sentence(doc["level"].as_str()),
     }
     .to_owned();
+    if let Some(p) = p {
+        verdict.grade = if p >= 0.7 { "ai" } else if p >= 0.5 { "polished" } else if undecided { "" } else { "human" }.to_owned();
+    }
     verdict.caveat = if undecided {
         Some(format!(
             "No AI signal found, but under {} words that says little: most AI-written messages this short look the same. Orange or red would still show.",
@@ -161,7 +171,7 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
         ))
     } else if words < 50 {
         Some("This is a short text. Its result is less reliable.".to_owned())
-    } else if verdict.grade == "human" || (grade.is_none() && doc["level"] == "clean") {
+    } else if verdict.grade == "human" || (verdict.grade.is_empty() && doc["level"] == "clean") {
         Some("No clear signal was found. This does not establish a human author.".to_owned())
     } else {
         None
@@ -178,6 +188,7 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
                     if start >= end {
                         return None;
                     }
+                    let grade = if verdict.grade == "ai" && grade == "polished" { "ai" } else { grade };
                     Some(Mark {
                         start,
                         end,
@@ -524,7 +535,8 @@ mod tests {
         assert_eq!(verdict.headline, "Reads as AI-written");
         assert_eq!(verdict.marks.len(), 1);
         assert_eq!(verdict.marks[0].text, "ä");
-        assert_eq!(verdict.marks[0].level, "polished");
+        // In a text read as AI-written, a polished passage shows red like the verdict.
+        assert_eq!(verdict.marks[0].level, "ai");
         let rendered: String = runs(&verdict).into_iter().map(|r| r.text).collect();
         assert_eq!(rendered, source);
     }
@@ -539,6 +551,18 @@ mod tests {
         assert_eq!(verdict_from_report("x", &long).headline, "Reads as human-written");
         let short_red = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":42},"passages":[]});
         assert_eq!(verdict_from_report("x", &short_red).headline, "Reads as AI-written");
+    }
+
+    #[test]
+    fn likelihood_decides_headline_and_colour_together() {
+        let r = |p: f64| serde_json::json!({"lang":"de","doc":{"assessable":true,"grade":"polished","words":142,"ai_likelihood":p},
+            "passages":[{"start":0,"end":1,"grade":"polished"}]});
+        let v = verdict_from_report("xy", &r(0.954));
+        assert_eq!((v.headline.as_str(), v.grade.as_str(), v.marks[0].level.as_str()), ("Very likely AI-written", "ai", "ai"));
+        let v = verdict_from_report("xy", &r(0.6));
+        assert_eq!((v.headline.as_str(), v.grade.as_str()), ("Possibly AI-written", "polished"));
+        let v = verdict_from_report("xy", &r(0.1));
+        assert_eq!((v.headline.as_str(), v.grade.as_str()), ("No clear AI signal", "human"));
     }
 
     #[test]

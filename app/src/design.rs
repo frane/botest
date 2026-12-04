@@ -558,7 +558,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                 move || {
                     view()
                         .gap_3()
-                        .child(text("Coloured passages").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
+                        .child(text("Where the signal is").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
                         .child(
                             view()
                                 .flex_row()
@@ -571,10 +571,10 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                                     .text_size(px(30.0))
                                     .font_weight(FontWeight::MEDIUM),
                                 )
-                                .child(text(move || format!("of {} passages coloured", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
+                                .child(text(move || format!("of {} passages marked", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
                         )
                         .child(
-                            text("Red reads as AI-written, orange as AI-polished. Passages are less certain than the whole text.")
+                            text("Marked passages are where the AI signal is strongest. The verdict above is for the whole text.")
                                 .text_size(px(12.0))
                                 .line_height(px(20.0))
                                 .text_color(secondary),
