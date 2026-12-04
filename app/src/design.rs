@@ -613,7 +613,7 @@ fn assessment(s: Surface, limits: Signal<bool>) -> impl IntoElement {
     view().gap_3()
         .child(view().flex_row().items_center().gap_2()
             .child(view().w(px(10.0)).h(px(10.0)).rounded_full().bg(move || if s.verdict.get().assessable { grade_color(&s.verdict.get().grade) } else { secondary() }))
-            .child(text("Whole text").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)))
+            .child(text("Result").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)))
         .child(text(move || { let v=s.verdict.get();v.error.unwrap_or(v.headline) }).text_size(px(22.0)).letter_spacing(px(-0.5)).line_height(px(28.0)).font_weight(FontWeight::SEMIBOLD))
         .child(when(move || { let v=s.verdict.get(); v.assessable && !v.likelihood.is_empty() }, move || text(move || s.verdict.get().likelihood).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD)))
         .child(text(move || { let v=s.verdict.get(); if !v.assessable { "Your text was not assessed.".to_owned() } else { v.caveat.unwrap_or_else(|| "This is a measurement of the writing, not proof of its author.".to_owned()) } }).text_size(px(12.0)).line_height(px(20.0)).text_color(secondary))

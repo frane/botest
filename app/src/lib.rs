@@ -208,6 +208,8 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
     let flagged: usize = verdict.marks.iter().filter(|m| is_marked(&m.level)).map(|m| m.end - m.start).sum();
     if all > 0 && flagged > 0 && flagged * 2 < all && doc["ai_likelihood"].as_f64().is_some_and(|p| p >= 0.5) {
         verdict.headline = "Part of this text reads as AI-written".to_owned();
+        // The likelihood comes from the strongest passage, so it describes the marked part.
+        verdict.likelihood = verdict.likelihood.replace("AI likelihood", "Marked part: AI likelihood");
     }
     verdict
 }
@@ -573,6 +575,7 @@ mod tests {
         let v = verdict_from_report("xyz", &serde_json::json!({"lang":"de","doc":{"assessable":true,"words":142,"ai_likelihood":0.954},
             "passages":[{"start":0,"end":1,"grade":"polished"},{"start":1,"end":3,"grade":"human"}]}));
         assert_eq!(v.headline, "Part of this text reads as AI-written");
+        assert_eq!(v.likelihood, "Marked part: AI likelihood 95%");
         assert_eq!((v.marks[0].level.as_str(), v.marks[1].level.as_str()), ("ai", "human"));
         let _ = both;
         let v = verdict_from_report("xy", &r(0.6));
