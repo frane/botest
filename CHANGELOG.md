@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Round 17 is the default model (`fbandov/botest` at `fa23078`, calibration `v1-r17`);
+  `botest model fetch` pulls it.
+- The report gains `doc.ai_likelihood` (0-1) and the app shows it as "AI likelihood 84%":
+  of the texts with this score and length in a fit set held out of every test set, half
+  human and half generated, the share that were generated. Tables per calibration in
+  `calibration/confidence-*.json`, fitted by `eval/realuse/fit_confidence.py`.
+- A text reads at its strongest passage, not only at its average: one strongly generated
+  paragraph in an otherwise plain email now colours the email and is marked on the page.
+- An uncoloured text under 60 words reads "Too short to judge" instead of human.
 - A three-colour grade for the whole text and for passages, in all nine languages: none
   (human, touched or lightly edited), orange (polished: a model reworked 20% or more of the
   words) and red (generated). The report gains `doc.grade_score` (the head's mean expected
