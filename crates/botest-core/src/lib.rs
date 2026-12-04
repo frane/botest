@@ -556,48 +556,58 @@ impl Engine {
             .as_ref()
             .and_then(|p| (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32));
 
-        // Passages: the judged sentences of each paragraph in runs of about four (three to
-        // five), never across a paragraph, each scored again on its own. Graded from the
-        // full-document pass instead, a passage takes on its neighbours' verdict: on
-        // fixtures/levels_mixed (generated runs inside human texts and the reverse) that
-        // separates generated from human passages at AUROC 0.83, on its own at 0.90.
-        let mut groups: Vec<(usize, usize, usize)> = Vec::new();
-        for i in 0..f.units.len() {
-            let ss: Vec<&S> = sents.iter().filter(|s| s.unit == i && s.judged).collect();
-            let n = ss.len();
-            if n == 0 {
-                continue;
-            }
-            let k = ((n as f32) / 4.0).round().max(1.0) as usize;
-            for j in 0..k {
-                let (a, b) = (j * n / k, (j + 1) * n / k);
-                if a < b {
-                    groups.push((ss[a].start, ss[b - 1].end, ss[a..b].iter().map(|s| s.words).sum()));
+        // Passages from overlapping windows. Every run of neighbouring judged sentences that
+        // reaches the model's word floor is scored on its own (the shortest such run from each
+        // sentence, and the next longer one), and each sentence takes the strongest score of
+        // any window it sits in. One fixed cut into blocks of about four sentences averaged a
+        // strong line with weak ones: in a real generated email the same sentences scored
+        // 0.04 in one block and 2.76 grouped differently. Neighbouring sentences with the same
+        // colour then form one passage.
+        let floor = self.min_words_for_model(&lang);
+        let js: Vec<&S> = sents.iter().filter(|s| s.judged).collect();
+        let mut best = vec![f32::NEG_INFINITY; js.len()];
+        if let (Some(sc), true) = (&self.scorer, tokens.is_some()) {
+            let mut seen = std::collections::HashSet::new();
+            for i in 0..js.len() {
+                let mut words = 0;
+                let mut j = i;
+                while j < js.len() && words < floor {
+                    words += js[j].words;
+                    j += 1;
+                }
+                if words < floor {
+                    break;
+                }
+                for end in [j, (j + 1).min(js.len())] {
+                    if !seen.insert((i, end)) {
+                        continue;
+                    }
+                    let Ok(ts) = sc.score(&text[js[i].start..js[end - 1].end], &lang) else { continue };
+                    if ts.tokens.is_empty() {
+                        continue;
+                    }
+                    let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
+                    for b in &mut best[i..end] {
+                        *b = b.max(g);
+                    }
                 }
             }
         }
-        let floor = self.min_words_for_model(&lang);
-        let passages: Vec<PassageOut> = match (&self.scorer, tokens.is_some()) {
-            (Some(sc), true) => groups
-                .into_iter()
-                .filter(|g| g.2 >= floor)
-                .filter_map(|(a, b, words)| {
-                    let ts = sc.score(&text[a..b], &lang).ok()?;
-                    if ts.tokens.is_empty() {
-                        return None;
-                    }
-                    let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
-                    Some(PassageOut {
-                        start: a,
-                        end: b,
-                        words,
-                        grade_score: g,
-                        grade: cal.grade.map(|c| c.passage.grade(g)),
-                    })
-                })
-                .collect(),
-            _ => vec![],
-        };
+        let mut passages: Vec<PassageOut> = Vec::new();
+        for (s, &g) in js.iter().zip(&best) {
+            if !g.is_finite() {
+                continue;
+            }
+            let grade = cal.grade.map(|c| c.passage.grade(g));
+            match passages.last_mut() {
+                Some(p) if p.grade == grade && p.end <= s.start => {
+                    p.end = s.end;
+                    p.words += s.words;
+                    p.grade_score = p.grade_score.max(g);
+                }
+                _ => passages.push(PassageOut { start: s.start, end: s.end, words: s.words, grade_score: g, grade }),
+            }
+        }
         // The text reads at its strongest passage, not only at its average: a passage well
         // above the human floor is a signal, and averaging it with the rest of the text threw
         // it away. A short email with one strongly generated paragraph scored 0.04 as a whole
