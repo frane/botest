@@ -155,7 +155,8 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
         (Some(p), _) if p >= 0.7 => "Likely AI-written",
         (Some(p), _) if p >= 0.5 => "Possibly AI-written",
         (Some(_), _) if undecided => "Too short to judge",
-        (Some(_), _) => "No clear AI signal",
+        (Some(p), _) if p >= 0.3 => "No clear AI signal",
+        (Some(_), _) => "Reads as human-written",
         (None, Some(g)) => grade_sentence(Some(g)),
         (None, None) if undecided => "Too short to judge",
         (None, None) => level_sentence(doc["level"].as_str()),
@@ -581,7 +582,9 @@ mod tests {
         let v = verdict_from_report("xy", &r(0.6));
         assert_eq!((v.headline.as_str(), v.grade.as_str()), ("Possibly AI-written", "polished"));
         let v = verdict_from_report("xy", &r(0.1));
-        assert_eq!((v.headline.as_str(), v.grade.as_str()), ("No clear AI signal", "human"));
+        assert_eq!((v.headline.as_str(), v.grade.as_str()), ("Reads as human-written", "human"));
+        let v = verdict_from_report("xy", &r(0.4));
+        assert_eq!(v.headline, "No clear AI signal");
     }
 
     #[test]

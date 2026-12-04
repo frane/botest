@@ -67,7 +67,7 @@ else:
         json.dump(scores, open(a.cache, "w"))
 
 BANDS = [30, 60, 120]          # word-count bands: [30,60), [60,120), [120,inf)
-CUTS = [0.042, 0.05, 0.08, 0.15, 0.3, 1.0]   # score bins; the floor is about 0.04
+CUTS = [0.08, 0.15, 0.3, 1.0]   # score bins; below 0.08 is the human floor and its noise
 
 def band(words):
     return sum(words >= b for b in BANDS) - 1
