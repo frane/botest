@@ -555,7 +555,6 @@ impl Engine {
         let grade_score: Option<f32> = raw
             .as_ref()
             .and_then(|p| (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32));
-        let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
 
         // Passages: the judged sentences of each paragraph in runs of about four (three to
         // five), never across a paragraph, each scored again on its own. Graded from the
@@ -599,6 +598,22 @@ impl Engine {
                 .collect(),
             _ => vec![],
         };
+        // The text reads at its strongest passage, not only at its average: a passage well
+        // above the human floor is a signal, and averaging it with the rest of the text threw
+        // it away. A short email with one strongly generated paragraph scored 0.04 as a whole
+        // and 0.86 in that paragraph.
+        let grade_score = grade_score.map(|g| passages.iter().map(|p| p.grade_score).fold(g, f32::max));
+        let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
+        let mut passages = passages;
+        if let (Some(c), Some(g)) = (cal.grade, grade) {
+            // A passage that lifts the text carries the text's colour, so the mark is on the page.
+            for p in &mut passages {
+                let pg = c.text.grade(p.grade_score);
+                if pg > Grade::Human && p.grade.map_or(true, |x| x < pg) && pg <= g {
+                    p.grade = Some(pg);
+                }
+            }
+        }
         // Share of the graded words in each colour: how much of the text reads as generated.
         let share = |want: Grade| -> Option<f32> {
             let total: usize = passages.iter().map(|p| p.words).sum();
