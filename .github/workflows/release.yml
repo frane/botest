@@ -2,8 +2,8 @@ name: release
 
 # Builds the binaries for a tag. It does not publish anything anywhere else: the
 # artefacts are attached to the GitHub release for the tag and nothing is pushed to
-# a registry. The model is downloaded by `botest model fetch` at first run, not
-# bundled, so these archives stay small.
+# a registry. The command-line archives stay small: their model is downloaded by
+# `botest model fetch`. The desktop bundles carry the model inside them.
 
 on:
   push:
@@ -152,7 +152,28 @@ jobs:
       - name: package
         working-directory: app
         shell: bash
-        run: nsh package --target ${{ matrix.target }} --out dist
+        run: nsh package --target ${{ matrix.target }} --icon assets/icon.png --out dist
+
+      # The model ships inside the app, so it works the moment it is opened: no download
+      # button, no network. Fetched by the CLI from the pinned revision (every file's
+      # sha256 checked), then copied into the bundle; the Linux and Windows archives are
+      # rebuilt around the bundled directory.
+      - name: bundle the model
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --release --locked -p botest ${{ env.FEATURES }} -- model fetch --model-dir model
+          cd app/dist
+          if [ "${{ matrix.target }}" = macos ]; then
+            ../bundle_model.sh botest.app ../../model
+          else
+            for d in */; do
+              d="${d%/}"
+              ../bundle_model.sh "$d" ../../model
+              rm -f "$d.tar.gz" "$d.zip"
+              if [ "${{ matrix.target }}" = windows ]; then 7z a "$d.zip" "$d" > /dev/null; else tar czf "$d.tar.gz" "$d"; fi
+            done
+          fi
 
       - name: collect the bundles
         shell: bash

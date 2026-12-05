@@ -85,6 +85,9 @@ pub fn resolve_dir(explicit: Option<&Path>) -> PathBuf {
     if let Some(p) = explicit {
         return p.to_path_buf();
     }
+    if let Some(d) = bundled() {
+        return d;
+    }
     let models = cache_root().join("models");
     let default = models.join("default");
     if default.join("model.toml").exists() {
@@ -94,6 +97,15 @@ pub fn resolve_dir(explicit: Option<&Path>) -> PathBuf {
         return d;
     }
     models.join(manifest().name)
+}
+
+/// The model shipped inside the application: `Contents/Resources/model` in a macOS bundle,
+/// `model` beside the executable elsewhere. An app that carries its model works the moment
+/// it is opened, with no download step and no network.
+fn bundled() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [dir.join("../Resources/model"), dir.join("model")].into_iter().find(|d| d.join("model.toml").exists())
 }
 
 /// The name a symlink would have if the filesystem would hold one.
