@@ -1,0 +1,27 @@
+[package]
+name = "botest-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+# Its own workspace, like app/: a browser build with its own lockfile, not part of the
+# native build.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+botest-core = { path = "../../crates/botest-core", default-features = false, features = ["candle"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+# candle and tokenizers draw on getrandom; in a browser it comes from crypto.getRandomValues.
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

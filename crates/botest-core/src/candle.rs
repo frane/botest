@@ -165,6 +165,26 @@ fn weights() -> String {
     "model.safetensors".into()
 }
 
+/// A model directory's small files, as text. The weights travel separately: from a
+/// memory map on disk, or as bytes in the browser.
+pub struct ModelFiles {
+    pub model_toml: String,
+    pub config: String,
+    pub head: String,
+    pub tokenizer: Vec<u8>,
+}
+
+impl ModelFiles {
+    pub fn read_text(dir: &Path) -> anyhow::Result<ModelFiles> {
+        Ok(ModelFiles {
+            model_toml: std::fs::read_to_string(dir.join("model.toml")).context("model.toml")?,
+            config: std::fs::read_to_string(dir.join("config.json")).context("config.json")?,
+            head: std::fs::read_to_string(dir.join("head.json")).context("head.json")?,
+            tokenizer: std::fs::read(dir.join("tokenizer.json")).context("tokenizer.json")?,
+        })
+    }
+}
+
 /// Which linear layers run quantised.
 struct Quant {
     precision: Precision,
@@ -269,27 +289,36 @@ pub struct ModernBertTokens {
 
 impl ModernBertTokens {
     pub fn load(dir: &Path, precision: Precision, device: &Device) -> anyhow::Result<(ModernBertTokens, Head)> {
-        let manifest_body = std::fs::read_to_string(dir.join("model.toml"))?;
-        let m: Manifest = toml::from_str(&manifest_body).context("model.toml")?;
+        let files = ModelFiles::read_text(dir)?;
+        let m: Manifest = toml::from_str(&files.model_toml).context("model.toml")?;
+        // SAFETY: the file is memory-mapped read-only and not modified while mapped.
+        let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[dir.join(&m.weights)], DType::F32, device)? };
+        Self::build(&files, vb, precision)
+    }
+
+    /// The same model from bytes already in memory: the browser build has no files.
+    pub fn from_bytes(files: &ModelFiles, weights: Vec<u8>, precision: Precision, device: &Device) -> anyhow::Result<(ModernBertTokens, Head)> {
+        let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, device)?;
+        Self::build(files, vb, precision)
+    }
+
+    fn build(files: &ModelFiles, vb: VarBuilder, precision: Precision) -> anyhow::Result<(ModernBertTokens, Head)> {
+        let device = &vb.device().clone();
+        let m: Manifest = toml::from_str(&files.model_toml).context("model.toml")?;
         let mut keep_f32 = m.f32_layers.clone();
         if let Ok(extra) = std::env::var("BOTEST_F32_LAYERS") {
             keep_f32 = extra.split(',').filter(|s| !s.is_empty()).map(String::from).collect();
         }
         let q = Quant { precision, keep_f32 };
-        let cfg: Config =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("config.json"))?).context("config.json")?;
-        let head: Head = serde_json::from_str(&std::fs::read_to_string(dir.join("head.json"))?).context("head.json")?;
+        let cfg: Config = serde_json::from_str(&files.config).context("config.json")?;
+        let head: Head = serde_json::from_str(&files.head).context("head.json")?;
         head.check()?;
-        let manifest: Manifest =
-            toml::from_str(&std::fs::read_to_string(dir.join("model.toml"))?).context("model.toml")?;
         if !cfg.id2label.is_empty() && cfg.id2label.len() != head.outputs {
             bail!("config.json has {} labels, head.json says {}", cfg.id2label.len(), head.outputs);
         }
         if !cfg.hidden_size.is_multiple_of(cfg.num_attention_heads) {
             bail!("hidden_size {} is not divisible by {} heads", cfg.hidden_size, cfg.num_attention_heads);
         }
-        // SAFETY: the file is memory-mapped read-only and not modified while mapped.
-        let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[dir.join(&manifest.weights)], DType::F32, device)? };
         let (h, i, eps) = (cfg.hidden_size, cfg.intermediate_size, cfg.eps());
         let emb = Embedding::new(vb.get((cfg.vocab_size, h), "model.embeddings.tok_embeddings.weight")?, h);
         let emb_norm = norm(&vb, "model.embeddings.norm", h, cfg.norm_bias, eps)?;
@@ -348,7 +377,7 @@ impl ModernBertTokens {
         let hd = h / cfg.num_attention_heads;
         let rope_global = Rope::new(hd, cfg.theta(false)?, cfg.max_position_embeddings, device)?;
         let rope_local = Rope::new(hd, cfg.theta(true)?, cfg.max_position_embeddings, device)?;
-        let _ = manifest;
+
         Ok((
             ModernBertTokens {
                 cfg,
@@ -438,14 +467,24 @@ impl CandleScorer {
     pub fn load(dir: &Path, precision: Precision) -> anyhow::Result<CandleScorer> {
         let device = default_device()?;
         let (model, head) = ModernBertTokens::load(dir, precision, &device)?;
-        let manifest: Manifest = toml::from_str(&std::fs::read_to_string(dir.join("model.toml"))?)?;
+        Self::assemble(model, head, &ModelFiles::read_text(dir)?, precision)
+    }
+
+    /// The scorer from bytes in memory, on the CPU: what the browser build loads.
+    pub fn from_bytes(files: &ModelFiles, weights: Vec<u8>, precision: Precision) -> anyhow::Result<CandleScorer> {
+        let (model, head) = ModernBertTokens::from_bytes(files, weights, precision, &Device::Cpu)?;
+        Self::assemble(model, head, files, precision)
+    }
+
+    fn assemble(model: ModernBertTokens, head: Head, files: &ModelFiles, precision: Precision) -> anyhow::Result<CandleScorer> {
+        let manifest: Manifest = toml::from_str(&files.model_toml)?;
         // What ran, not what the manifest asked for: BOTEST_F32_LAYERS overrides it.
         let kept_f32: Vec<String> = match std::env::var("BOTEST_F32_LAYERS") {
             Ok(v) => v.split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
             Err(_) => manifest.f32_layers.clone(),
         };
         let mut tokenizer =
-            Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|e| anyhow::anyhow!("tokenizer.json: {e}"))?;
+            Tokenizer::from_bytes(&files.tokenizer).map_err(|e| anyhow::anyhow!("tokenizer.json: {e}"))?;
         tokenizer.with_truncation(None).map_err(|e| anyhow::anyhow!("{e}"))?;
         tokenizer.with_padding(None);
         let chunk = model.max_len().min(1024);

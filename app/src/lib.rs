@@ -324,6 +324,14 @@ pub fn App() -> impl IntoElement {
         });
     };
 
+    // A text file given on the command line, or by "Open With" in the Finder, is checked
+    // as soon as the window is up.
+    if let Some(t) = std::env::args().nth(1).and_then(|p| std::fs::read_to_string(p).ok()) {
+        draft.set(t);
+        editing.set(false);
+        run();
+    }
+
     // There is no automatic check. The window used to score the text 900 ms after the
     // reader stopped typing, on the principle that a spell checker does not ask to be
     // run - and a spell checker is right, because underlining a word costs nothing. This

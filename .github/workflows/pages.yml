@@ -1,0 +1,55 @@
+name: pages
+
+# The website on GitHub Pages: site/ as it is, plus the detector compiled to WebAssembly
+# for the in-browser demo. The model itself is not here; the demo fetches it from the
+# pinned Hugging Face revision.
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "crates/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: site/wasm
+      - run: cargo install wasm-pack --locked
+      - name: the detector, as WebAssembly
+        working-directory: site/wasm
+        env:
+          RUSTFLAGS: --cfg getrandom_backend="wasm_js"
+        run: wasm-pack build --release --target web --out-dir pkg
+      - name: assemble
+        run: |
+          mkdir -p site/pkg
+          cp site/wasm/pkg/botest_wasm.js site/wasm/pkg/botest_wasm_bg.wasm site/pkg/
+          rm -rf site/wasm
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
