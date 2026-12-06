@@ -141,10 +141,8 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
     let grade = supported_grade(doc["grade"].as_str());
     verdict.grade = grade.unwrap_or_default().to_owned();
     let words = doc["words"].as_u64().unwrap_or(0);
-    verdict.likelihood = doc["ai_likelihood"]
-        .as_f64()
-        .map(|p| format!("AI likelihood {:.0}%", (p * 100.0).round()))
-        .unwrap_or_default();
+    verdict.likelihood =
+        doc["ai_likelihood"].as_f64().map(|p| format!("AI likelihood {:.0}%", (p * 100.0).round())).unwrap_or_default();
     // The core leaves an uncoloured text under botest_core::UNDECIDED_HUMAN_WORDS without a
     // grade: in so few words a generated message usually scores like a human one.
     let undecided = grade.is_none() && (words as usize) < botest_core::UNDECIDED_HUMAN_WORDS;
@@ -163,7 +161,16 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
     }
     .to_owned();
     if let Some(p) = p {
-        verdict.grade = if p >= 0.7 { "ai" } else if p >= 0.5 { "polished" } else if undecided { "" } else { "human" }.to_owned();
+        verdict.grade = if p >= 0.7 {
+            "ai"
+        } else if p >= 0.5 {
+            "polished"
+        } else if undecided {
+            ""
+        } else {
+            "human"
+        }
+        .to_owned();
     }
     verdict.caveat = if undecided {
         Some(format!(
@@ -565,20 +572,29 @@ mod tests {
         assert!(verdict.caveat.unwrap().contains("Under 60 words"));
         let long = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"human","words":120},"passages":[]});
         assert_eq!(verdict_from_report("x", &long).headline, "Reads as human-written");
-        let short_red = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":42},"passages":[]});
+        let short_red =
+            serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":42},"passages":[]});
         assert_eq!(verdict_from_report("x", &short_red).headline, "Reads as AI-written");
     }
 
     #[test]
     fn likelihood_decides_headline_and_colour_together() {
-        let r = |p: f64| serde_json::json!({"lang":"de","doc":{"assessable":true,"grade":"polished","words":142,"ai_likelihood":p},
-            "passages":[{"start":0,"end":1,"grade":"polished"}]});
+        let r = |p: f64| {
+            serde_json::json!({"lang":"de","doc":{"assessable":true,"grade":"polished","words":142,"ai_likelihood":p},
+            "passages":[{"start":0,"end":1,"grade":"polished"}]})
+        };
         let v = verdict_from_report("xy", &r(0.954));
-        assert_eq!((v.headline.as_str(), v.grade.as_str(), v.marks[0].level.as_str()), ("Very likely AI-written", "ai", "ai"));
+        assert_eq!(
+            (v.headline.as_str(), v.grade.as_str(), v.marks[0].level.as_str()),
+            ("Very likely AI-written", "ai", "ai")
+        );
         let both = serde_json::json!({"lang":"de","doc":{"assessable":true,"words":142,"ai_likelihood":0.954},
             "passages":[{"start":0,"end":1,"grade":"polished"},{"start":1,"end":2,"grade":"human"}]});
-        let v = verdict_from_report("xyz", &serde_json::json!({"lang":"de","doc":{"assessable":true,"words":142,"ai_likelihood":0.954},
-            "passages":[{"start":0,"end":1,"grade":"polished"},{"start":1,"end":3,"grade":"human"}]}));
+        let v = verdict_from_report(
+            "xyz",
+            &serde_json::json!({"lang":"de","doc":{"assessable":true,"words":142,"ai_likelihood":0.954},
+            "passages":[{"start":0,"end":1,"grade":"polished"},{"start":1,"end":3,"grade":"human"}]}),
+        );
         assert_eq!(v.headline, "Part of this text reads as AI-written");
         assert_eq!(v.likelihood, "Marked part: AI likelihood 95%");
         assert_eq!((v.marks[0].level.as_str(), v.marks[1].level.as_str()), ("ai", "human"));
@@ -595,7 +611,8 @@ mod tests {
     fn likelihood_shows_as_a_percentage_only_when_reported() {
         let with = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"polished","words":160,"ai_likelihood":0.841},"passages":[]});
         assert_eq!(verdict_from_report("x", &with).likelihood, "AI likelihood 84%");
-        let without = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"polished","words":160},"passages":[]});
+        let without =
+            serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"polished","words":160},"passages":[]});
         assert_eq!(verdict_from_report("x", &without).likelihood, "");
     }
 

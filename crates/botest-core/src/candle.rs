@@ -297,7 +297,12 @@ impl ModernBertTokens {
     }
 
     /// The same model from bytes already in memory: the browser build has no files.
-    pub fn from_bytes(files: &ModelFiles, weights: Vec<u8>, precision: Precision, device: &Device) -> anyhow::Result<(ModernBertTokens, Head)> {
+    pub fn from_bytes(
+        files: &ModelFiles,
+        weights: Vec<u8>,
+        precision: Precision,
+        device: &Device,
+    ) -> anyhow::Result<(ModernBertTokens, Head)> {
         let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, device)?;
         Self::build(files, vb, precision)
     }
@@ -476,7 +481,12 @@ impl CandleScorer {
         Self::assemble(model, head, files, precision)
     }
 
-    fn assemble(model: ModernBertTokens, head: Head, files: &ModelFiles, precision: Precision) -> anyhow::Result<CandleScorer> {
+    fn assemble(
+        model: ModernBertTokens,
+        head: Head,
+        files: &ModelFiles,
+        precision: Precision,
+    ) -> anyhow::Result<CandleScorer> {
         let manifest: Manifest = toml::from_str(&files.model_toml)?;
         // What ran, not what the manifest asked for: BOTEST_F32_LAYERS overrides it.
         let kept_f32: Vec<String> = match std::env::var("BOTEST_F32_LAYERS") {

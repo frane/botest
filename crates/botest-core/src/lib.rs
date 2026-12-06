@@ -622,12 +622,11 @@ impl Engine {
         // and 0.86 in that paragraph.
         let grade_score = grade_score.map(|g| passages.iter().map(|p| p.grade_score).fold(g, f32::max));
         let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
-        let mut passages = passages;
         if let (Some(c), Some(g)) = (cal.grade, grade) {
             // A passage that lifts the text carries the text's colour, so the mark is on the page.
             for p in &mut passages {
                 let pg = c.text.grade(p.grade_score);
-                if pg > Grade::Human && p.grade.map_or(true, |x| x < pg) && pg <= g {
+                if pg > Grade::Human && p.grade.is_none_or(|x| x < pg) && pg <= g {
                     p.grade = Some(pg);
                 }
             }
@@ -657,7 +656,6 @@ impl Engine {
         // part of that text, not a separate lighter one: it shows red, so the colours on the
         // page never contradict the verdict above them. Human passages stay unmarked.
         let grade = if grade == Some(Grade::Human) && f.word_count < UNDECIDED_HUMAN_WORDS { None } else { grade };
-        let mut passages = passages;
         if grade == Some(Grade::Ai) {
             for p in &mut passages {
                 if p.grade == Some(Grade::Polished) {

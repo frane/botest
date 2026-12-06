@@ -25,11 +25,16 @@ const SENTENCE_MARK: &str = include_str!("../calibration/sentence-mark-r12.json"
 /// sha256-verified and cannot be edited. Produced by `eval/levels/fit_colours.py` on the
 /// release binary's own scores; each applied only to the calibration version named inside,
 /// so a model whose version none of them names gets no colours rather than wrong ones.
-const GRADES: &[&str] = &[include_str!("../calibration/grade-r12.json"), include_str!("../calibration/grade-r17.json"), include_str!("../calibration/grade-r18.json")];
+const GRADES: &[&str] = &[
+    include_str!("../calibration/grade-r12.json"),
+    include_str!("../calibration/grade-r17.json"),
+    include_str!("../calibration/grade-r18.json"),
+];
 
 /// Calibrated AI likelihood tables, fitted by `eval/realuse/fit_confidence.py` on data held
 /// out of every test set; each applies only to the calibration version named inside.
-const LIKELIHOODS: &[&str] = &[include_str!("../calibration/confidence-r12.json"), include_str!("../calibration/confidence-r17.json")];
+const LIKELIHOODS: &[&str] =
+    &[include_str!("../calibration/confidence-r12.json"), include_str!("../calibration/confidence-r17.json")];
 
 #[derive(Debug, Deserialize)]
 struct LikelihoodFile {

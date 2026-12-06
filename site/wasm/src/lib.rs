@@ -27,7 +27,8 @@ impl Detector {
     ) -> Result<Detector, JsError> {
         console_error_panic_hook::set_once();
         let files = ModelFiles { model_toml, config, head, tokenizer };
-        let scorer = CandleScorer::from_bytes(&files, weights, Precision::F32).map_err(|e| JsError::new(&format!("{e:#}")))?;
+        let scorer =
+            CandleScorer::from_bytes(&files, weights, Precision::F32).map_err(|e| JsError::new(&format!("{e:#}")))?;
         let calibration = Calibration::from_json(&calibration).map_err(|e| JsError::new(&format!("{e:#}")))?;
         let analyzer = Analyzer::new().map_err(|e| JsError::new(&format!("{e:#}")))?;
         Ok(Detector { engine: Engine::new(analyzer, Some(Box::new(scorer)), calibration) })

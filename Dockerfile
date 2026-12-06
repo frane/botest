@@ -9,7 +9,7 @@
 # Texts are scored and dropped. Nothing is written to disk, nothing is logged beyond
 # request lines, and the container needs no network once the model is in the volume.
 
-FROM rust:1.85-slim AS build
+FROM rust:1-slim-bookworm AS build
 WORKDIR /src
 # Release builds drop the ONNX placeholder feature: it pulls a C++ runtime for a path
 # the shipped model does not use.

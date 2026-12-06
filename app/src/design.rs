@@ -542,7 +542,7 @@ fn result_document(s: Surface, overview: Signal<bool>, marks: Signal<bool>, limi
                             .line_height(px(18.0))
                             .text_color(secondary)
                     },
-                ))
+                )),
         ),
     )
 }
@@ -558,7 +558,12 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                 move || {
                     view()
                         .gap_3()
-                        .child(text("Marked passages").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary))
+                        .child(
+                            text("Marked passages")
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(secondary),
+                        )
                         .child(
                             view()
                                 .flex_row()
@@ -571,7 +576,11 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                                     .text_size(px(30.0))
                                     .font_weight(FontWeight::MEDIUM),
                                 )
-                                .child(text(move || format!("of {} passages marked", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
+                                .child(
+                                    text(move || format!("of {} passages marked", s.verdict.get().marks.len()))
+                                        .text_size(px(12.0))
+                                        .text_color(secondary),
+                                ),
                         )
                         .child(
                             text("Highlighted where the AI signal is.")
@@ -642,7 +651,15 @@ fn selected_passage(s: Surface) -> impl IntoElement {
                 .child(text("Selected passage").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD))
                 .child(action(|| "Close".to_owned(), move || s.chosen.set(None), false)),
         )
-        .child(text(move || match selected().map(|m| m.level) { Some(g) if g == "ai" => "Passage reads as AI-written".to_owned(), Some(_) => "Passage reads as AI-polished".to_owned(), None => String::new() }).text_size(px(15.0)).font_weight(FontWeight::MEDIUM))
+        .child(
+            text(move || match selected().map(|m| m.level) {
+                Some(g) if g == "ai" => "Passage reads as AI-written".to_owned(),
+                Some(_) => "Passage reads as AI-polished".to_owned(),
+                None => String::new(),
+            })
+            .text_size(px(15.0))
+            .font_weight(FontWeight::MEDIUM),
+        )
         .child(
             text(move || {
                 selected()
@@ -656,10 +673,7 @@ fn selected_passage(s: Surface) -> impl IntoElement {
                         if observations.is_empty() {
                             "This passage was scored on its own.".to_owned()
                         } else {
-                            format!(
-                                "Also observed: {}.",
-                                observations.into_iter().collect::<Vec<_>>().join(", ")
-                            )
+                            format!("Also observed: {}.", observations.into_iter().collect::<Vec<_>>().join(", "))
                         }
                     })
                     .unwrap_or_default()
