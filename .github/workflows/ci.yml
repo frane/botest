@@ -88,7 +88,7 @@ jobs:
           BOTEST_CALIBRATION: crates/botest/tests/fixtures/calibration-test.json
         run: |
           set -euo pipefail
-          cargo build -p botest
+          if [ "$RUNNER_OS" = Windows ]; then cargo build -p botest --no-default-features --features candle; else cargo build -p botest; fi
           # Not `[ ... ] && bin=...`: under `set -e` a false test makes the whole step
           # exit 1, which looks exactly like the binary failing.
           bin=target/debug/botest

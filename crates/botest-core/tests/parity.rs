@@ -9,6 +9,9 @@
 //! BOTEST_REQUIRE_PARITY=1 (placeholder) and BOTEST_REQUIRE_CANDLE_PARITY=1
 //! (Candle) on the jobs that provide those models, which turns a skip into a failure.
 
+// The shared helpers serve the ONNX comparison; a Candle-only build leaves some unused.
+#![cfg_attr(not(feature = "onnx"), allow(dead_code))]
+
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
