@@ -12,7 +12,7 @@ botest reads any text, gives you an AI likelihood and highlights the passages th
 - **Nine languages**: English, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Turkish.
 - **Built in Rust**: a transformer running on [Candle](https://github.com/huggingface/candle). No Python, no runtime.
 
-**[Website and in-browser demo](https://frane.github.io/botest)** · **[Download](https://github.com/frane/botest/releases/latest)**
+**[Website and in-browser demo](https://botest.app)** · **[Download](https://github.com/frane/botest/releases/latest)**
 
 ## Desktop app
 
