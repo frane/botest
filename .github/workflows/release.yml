@@ -231,9 +231,9 @@ jobs:
           curl -fsS http://127.0.0.1:8177/health
           # The text cap is part of the public delivery: 64 KB in, and a larger body
           # must be refused rather than scored.
-          code=$(head -c 200000 /dev/zero | tr '\0' 'a' | \
+          code=$({ printf '{"text":"'; head -c 200000 /dev/zero | tr '\0' 'a'; printf '"}'; } | \
             curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- \
-            -H 'content-type: text/plain' http://127.0.0.1:8177/score)
+            -H 'content-type: application/json' http://127.0.0.1:8177/score)
           echo "oversized body -> $code"
           [ "$code" = 413 ] || { docker logs hosted; echo "expected 413 for an oversized body"; exit 1; }
           docker logs hosted
