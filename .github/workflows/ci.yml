@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,7 +36,12 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Windows ships the Candle build only (release.yml): the ONNX placeholder's prebuilt
+      # runtime does not install there, so Windows checks exactly what ships.
+      - if: runner.os != 'Windows'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: runner.os == 'Windows'
+        run: cargo clippy -p botest-features -p botest-core -p botest --no-default-features --features botest/candle,botest-core/candle --all-targets -- -D warnings
 
   # Windows is in this matrix because the project ships a Windows package, and until it
   # was added the Windows half of the release had never been compiled anywhere: the
@@ -65,7 +71,10 @@ jobs:
           git config --global core.longpaths true
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
+      - if: runner.os != 'Windows'
+        run: cargo test --workspace
+      - if: runner.os == 'Windows'
+        run: cargo test -p botest-features -p botest-core -p botest --no-default-features --features botest/candle,botest-core/candle
 
       # The binary itself, run as a person would run it, on each platform. The unit
       # tests exercise the library; this is the only thing that proves the executable
@@ -226,6 +235,8 @@ jobs:
 
   # Model-backed checks: parity against the committed reference, then the README gate.
   model:
+    # Needs a locally exported reference model; run it by hand from the Actions tab.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       BOTEST_MODEL_DIR: ${{ github.workspace }}/.model
@@ -265,6 +276,8 @@ jobs:
   # Candle token model: export mmBERT-small with a seeded head, rebuild the PyTorch
   # references on this runner, and require f32 and Q8_0-weight parity.
   candle-parity:
+    # Needs a locally exported reference model; run it by hand from the Actions tab.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       BOTEST_CANDLE_DIR: ${{ github.workspace }}/.mmbert
