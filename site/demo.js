@@ -69,7 +69,6 @@ function render(report, ms) {
   $('headline').textContent = v.headline;
   $('like').textContent = v.like;
   $('rdot').style.background = v.grade === 'ai' ? 'var(--red)' : v.grade === 'polished' ? 'var(--orange)' : 'var(--muted)';
-  $('caveat').textContent = 'A measurement of the writing, not proof of who wrote it.';
   status.textContent = `Checked in ${(ms / 1000).toFixed(1)} s, on this device.`;
   // Marks: byte offsets from the engine, mapped onto the text.
   const text = input.value, bytes = new TextEncoder().encode(text), dec = new TextDecoder();
@@ -92,7 +91,7 @@ function render(report, ms) {
 
 $('check').onclick = () => {
   const text = input.value;
-  if (text.trim().split(/\s+/).length < 30) { status.textContent = 'Paste at least 30 words.'; return; }
+  if (text.trim().split(/\s+/).length < 30) { status.textContent = 'Paste 30 words or more.'; return; }
   setBusy(true);
   $('result').classList.add('hidden');
   status.textContent = 'Starting…';

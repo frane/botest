@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>botest: AI text detector that runs on your machine</title>
-<meta name="description" content="botest checks whether a text reads as AI-written, marks the passages, and gives an AI likelihood. Open source, written in Rust, and it runs entirely on your own device.">
+<title>botest: spot AI-written text, locally</title>
+<meta name="description" content="botest gives any text an AI likelihood and highlights the AI-written passages. 100% local, built in Rust, open source. English, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Turkish.">
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,7 +66,9 @@ nav a { color: var(--muted); }
 .shot { margin-top: 48px; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--surface); }
 .shot img { display: block; width: 100%; height: auto; }
 
-.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 32px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(3, 1fr); margin-top: 32px; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
 .card p { color: var(--muted); font-size: 15px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
@@ -117,44 +119,44 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
 <main>
 <section class="hero">
   <div class="wrap">
-    <h1>Is this text AI-written?<br>Find out on your own machine.</h1>
-    <p class="lead" style="margin-top:18px">botest reads a text, tells you how likely it is that AI wrote it, and marks the passages it found. It runs entirely on your device: your text is never uploaded anywhere.</p>
+    <h1>Spot AI-written text.<br>Right on your device.</h1>
+    <p class="lead" style="margin-top:18px">botest reads any text, gives you an AI likelihood and highlights the passages that read as AI-written. Everything runs on your computer, so your text never leaves it.</p>
     <div class="badges">
-      <span class="badge">Runs locally, works offline</span>
-      <span class="badge">Written in Rust</span>
-      <span class="badge">9 languages</span>
-      <span class="badge">Open source, Apache-2.0</span>
+      <span class="badge">100% local</span>
+      <span class="badge">Built in Rust</span>
+      <span class="badge">English, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Turkish</span>
+      <span class="badge">Open source</span>
     </div>
     <div class="ctas">
-      <a class="btn primary" href="#download">Download for Mac, Windows, Linux</a>
+      <a class="btn primary" href="#download">Download for Mac, Windows and Linux</a>
       <a class="btn" href="#demo">Try it in your browser</a>
     </div>
-    <div class="shot"><img src="img/app-ai-en.webp" width="1600" height="1067" alt="The botest app showing an email marked in red, with the verdict 'Very likely AI-written' and AI likelihood 98%."></div>
+    <div class="shot"><img src="img/app-ai-en.webp" width="1600" height="1067" alt="botest with an email highlighted in red: Very likely AI-written, AI likelihood 98%."></div>
   </div>
 </section>
 
 <section id="features">
   <div class="wrap">
-    <h2>What it does</h2>
-    <p class="lead">Paste a text and get an answer in a few seconds, with the evidence on the page.</p>
+    <h2>Paste. Check. See.</h2>
+    <p class="lead">One paste gives you a clear verdict in seconds, with the evidence highlighted in your text.</p>
     <div class="grid">
-      <div class="card"><h3>An AI likelihood, not a guess</h3><p>One number, from 0 to 100%: of the texts that score like yours in our tests, how many were AI-written. The headline and colour come from that same number, so they never disagree.</p></div>
-      <div class="card"><h3>Passages marked in colour</h3><p>The parts that read as AI-written are highlighted <span class="dot" style="background:var(--red)"></span>red, AI-polished ones <span class="dot" style="background:var(--orange)"></span>orange. A text that is only partly AI says so.</p></div>
-      <div class="card"><h3>Private by design</h3><p>The model ships inside the app. No account, no upload, no network once installed. Your texts stay on your machine; the app keeps only your recent list.</p></div>
-      <div class="card"><h3>Nine languages</h3><p>English, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Turkish. Other languages are refused by name instead of getting a made-up answer.</p></div>
-      <div class="card"><h3>Honest about short texts</h3><p>Under 30 words no detector is reliable, so botest doesn't score them. Under 60 words with no signal it says "Too short to judge" instead of "human".</p></div>
-      <div class="card"><h3>Rust all the way down</h3><p>The transformer runs on <a href="https://github.com/huggingface/candle">Candle</a> in pure Rust: no Python, no runtime to install. The same engine powers the app, the command line and this page's demo.</p></div>
+      <div class="card"><h3>AI likelihood</h3><p>A single percentage for the whole text, and a verdict that matches it: very likely AI-written, possibly AI-written, or human-written.</p></div>
+      <div class="card"><h3>Highlighted passages</h3><p>See exactly where the AI writing is. <span style="white-space:nowrap"><span class="dot" style="background:var(--red)"></span>Red</span> marks AI-written passages, <span style="white-space:nowrap"><span class="dot" style="background:var(--orange)"></span>orange</span> marks AI-polished ones. Mixed texts show which part is which.</p></div>
+      <div class="card"><h3>100% local</h3><p>The model ships inside the app. No account, no upload, no internet needed. Your texts stay on your computer.</p></div>
+      <div class="card"><h3>Nine languages</h3><p>English, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Turkish, all with the same model.</p></div>
+      <div class="card"><h3>Built in Rust</h3><p>A transformer model running on <a href="https://github.com/huggingface/candle">Candle</a>, in pure Rust. One fast native engine behind the app, the command line and the browser demo.</p></div>
+      <div class="card"><h3>For scripts and agents too</h3><p>The command line scores files, gates data pipelines and serves a local HTTP API and an MCP server.</p></div>
     </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>Human text stays clean</h2>
-    <p class="lead">The same check on a human-written text and on an AI-written one.</p>
+    <h2>Human or AI, side by side</h2>
+    <p class="lead">A classic novel and an AI-written letter, checked with the same app.</p>
     <div class="pair">
-      <figure><div class="shot" style="margin-top:0"><img src="img/app-human-en.webp" width="1600" height="1067" loading="lazy" alt="botest showing a passage from Pride and Prejudice: 'Reads as human-written', AI likelihood 15%, nothing marked."></div><figcaption>Jane Austen, 1813: reads as human-written, nothing marked.</figcaption></figure>
-      <figure><div class="shot" style="margin-top:0"><img src="img/app-ai-de.webp" width="1600" height="1067" loading="lazy" alt="botest showing a German AI-written parents' letter: 'Very likely AI-written', AI likelihood 98%, passages marked in red."></div><figcaption>An AI-written letter to parents, in German: very likely AI-written.</figcaption></figure>
+      <figure><div class="shot" style="margin-top:0"><img src="img/app-human-en.webp" width="1600" height="1067" loading="lazy" alt="botest with a passage from Pride and Prejudice: Reads as human-written, AI likelihood 15%."></div><figcaption>Jane Austen, 1813: reads as human-written.</figcaption></figure>
+      <figure><div class="shot" style="margin-top:0"><img src="img/app-ai-de.webp" width="1600" height="1067" loading="lazy" alt="botest with an AI-written German letter to parents: Very likely AI-written, AI likelihood 98%."></div><figcaption>An AI-written letter to parents, in German: very likely AI-written.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -162,10 +164,10 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
 <section id="demo">
   <div class="wrap">
     <h2>Try it in your browser</h2>
-    <p class="lead">This demo is the real detector, compiled to WebAssembly. It runs inside this tab: your text is never sent anywhere. The first check downloads the model (about 315&nbsp;MB) from Hugging Face; your browser keeps it for next time.</p>
+    <p class="lead">This is the real botest engine, compiled to WebAssembly and running inside this page. Your text stays in your browser. The first check loads the model once (315&nbsp;MB); after that it's instant.</p>
     <div class="demo">
       <div class="doc">
-        <textarea id="input" placeholder="Paste a text of at least 30 words…" spellcheck="false"></textarea>
+        <textarea id="input" placeholder="Paste a text of 30 words or more…" spellcheck="false"></textarea>
         <div id="marked" class="marked hidden"></div>
         <div class="row">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -182,49 +184,35 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
           <div class="small muted" style="margin-bottom:6px"><span class="dot" id="rdot"></span>Result</div>
           <div class="verdict" id="headline"></div>
           <div class="like" id="like" style="margin-top:8px"></div>
-          <p class="small muted" id="caveat" style="margin-top:10px"></p>
         </div>
       </div>
     </div>
-    <p class="small muted" style="margin-top:12px">Needs a desktop browser with about 1.5&nbsp;GB of free memory. The app is faster and needs no download in the browser.</p>
   </div>
 </section>
 
 <section id="download">
   <div class="wrap">
-    <h2>Download</h2>
-    <p class="lead">The desktop app for macOS, Windows and Linux, with the model inside. For scripts and pipelines there's a command-line tool.</p>
+    <h2>Get botest</h2>
+    <p class="lead">The desktop app for Mac, Windows and Linux, with everything inside. Open it and paste a text.</p>
     <div class="grid">
-      <div class="card"><h3>Desktop app</h3><p>Open it and paste a text. Nothing to set up.</p><p style="margin-top:14px"><a class="btn primary" href="https://github.com/frane/botest/releases/latest">Get the latest release</a></p></div>
-      <div class="card"><h3>Command line</h3><p>Score files, gate a data pipeline, or serve a local HTTP API and an MCP server for your agents.</p>
+      <div class="card"><h3>Desktop app</h3><p>Mac, Windows and Linux. Ready the moment you open it.</p><p style="margin-top:14px"><a class="btn primary" href="https://github.com/frane/botest/releases/latest">Download</a></p></div>
+      <div class="card"><h3>Command line</h3><p>Check files, gate pipelines, or run a local API and MCP server.</p>
 <pre>botest model fetch
 botest report draft.txt
 botest score draft.txt   # JSON
-botest serve             # 127.0.0.1 only</pre></div>
-      <div class="card"><h3>Build from source</h3><p>Rust 1.88 or newer.</p>
+botest serve             # local API</pre></div>
+      <div class="card"><h3>From source</h3><p>Rust 1.88 or newer.</p>
 <pre>git clone https://github.com/frane/botest
 cd botest
 cargo build --release</pre></div>
     </div>
   </div>
 </section>
-
-<section>
-  <div class="wrap">
-    <h2>What it can't do</h2>
-    <ul class="limits">
-      <li>A score is a measurement of the writing, not proof of who wrote it. Don't use it to decide anything about a person on its own.</li>
-      <li>Texts under 30 words aren't scored. Short texts are hard for every detector.</li>
-      <li>Human text that has been run through an AI editor can read as AI-polished, and lightly edited AI text can read as human.</li>
-      <li>Only the nine languages listed above are judged.</li>
-    </ul>
-  </div>
-</section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>botest · Apache-2.0 · runs on your machine</span>
+    <span>botest · open source, Apache-2.0 · 100% local</span>
     <span><a href="https://github.com/frane/botest">Source</a> · <a href="https://huggingface.co/fbandov/botest">Model</a></span>
   </div>
 </footer>
