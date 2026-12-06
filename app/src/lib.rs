@@ -167,13 +167,9 @@ fn verdict_from_report(text: &str, report: &serde_json::Value) -> Verdict {
     }
     verdict.caveat = if undecided {
         Some(format!(
-            "No AI signal found, but under {} words that says little: most AI-written messages this short look the same. Orange or red would still show.",
+            "No AI signal found. Under {} words there is too little text to call it human.",
             botest_core::UNDECIDED_HUMAN_WORDS
         ))
-    } else if words < 50 {
-        Some("This is a short text. Its result is less reliable.".to_owned())
-    } else if verdict.grade == "human" || (verdict.grade.is_empty() && doc["level"] == "clean") {
-        Some("No clear signal was found. This does not establish a human author.".to_owned())
     } else {
         None
     };
@@ -566,7 +562,7 @@ mod tests {
         let report = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":null,"level":"clean","words":42},"passages":[]});
         let verdict = verdict_from_report("x", &report);
         assert_eq!(verdict.headline, "Too short to judge");
-        assert!(verdict.caveat.unwrap().contains("under 60 words"));
+        assert!(verdict.caveat.unwrap().contains("Under 60 words"));
         let long = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"human","words":120},"passages":[]});
         assert_eq!(verdict_from_report("x", &long).headline, "Reads as human-written");
         let short_red = serde_json::json!({"lang":"en","doc":{"assessable":true,"grade":"ai","words":42},"passages":[]});

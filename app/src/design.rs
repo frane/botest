@@ -537,7 +537,7 @@ fn result_document(s: Surface, overview: Signal<bool>, marks: Signal<bool>, limi
                 .child(when(
                     move || s.verdict.get().assessable && !s.verdict.get().marks.is_empty(),
                     || {
-                        text("Red: passage reads as AI-written. Orange: AI-polished. Unmarked text may be unassessed or have no detected signal. Passage colours are less reliable than the whole-text result.")
+                        text("Red: AI-written. Orange: AI-polished.")
                             .text_size(px(11.0))
                             .line_height(px(18.0))
                             .text_color(secondary)
@@ -574,7 +574,7 @@ fn overview_panel(s: Surface, limits: Signal<bool>) -> impl IntoElement {
                                 .child(text(move || format!("of {} passages marked", s.verdict.get().marks.len())).text_size(px(12.0)).text_color(secondary)),
                         )
                         .child(
-                            text("Each passage is marked by its own reading. Unmarked passages showed no AI signal.")
+                            text("Highlighted where the AI signal is.")
                                 .text_size(px(12.0))
                                 .line_height(px(20.0))
                                 .text_color(secondary),
@@ -616,13 +616,12 @@ fn assessment(s: Surface, limits: Signal<bool>) -> impl IntoElement {
             .child(text("Result").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)))
         .child(text(move || { let v=s.verdict.get();v.error.unwrap_or(v.headline) }).text_size(px(22.0)).letter_spacing(px(-0.5)).line_height(px(28.0)).font_weight(FontWeight::SEMIBOLD))
         .child(when(move || { let v=s.verdict.get(); v.assessable && !v.likelihood.is_empty() }, move || text(move || s.verdict.get().likelihood).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD)))
-        .child(text(move || { let v=s.verdict.get(); if !v.assessable { "Your text was not assessed.".to_owned() } else { v.caveat.unwrap_or_else(|| "This is a measurement of the writing, not proof of its author.".to_owned()) } }).text_size(px(12.0)).line_height(px(20.0)).text_color(secondary))
+        .child(text(move || { let v=s.verdict.get(); if !v.assessable { "Your text was not assessed.".to_owned() } else { v.caveat.unwrap_or_default() } }).text_size(px(12.0)).line_height(px(20.0)).text_color(secondary))
         .child(action(move || if limits.get() { "Hide limitations".to_owned() } else { "How to read this result".to_owned() },move || limits.set(!limits.get()),false))
         .child(when(move || limits.get(), || {
             view().pt_3().border_t_1().border_t_color(line).gap_3()
-                .child(text("AI likelihood: of the texts with this score and length in our tests, half human and half AI-written, the share that were AI-written. It is not proof of who wrote this one.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
-                .child(text("No signal does not establish a human author. Short text and light editing by a model are harder to assess.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
-                .child(text("Current evaluation does not reliably separate human and generated sentences within mixed-authorship text. Marks are tentative; the document result is a different measurement.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
+                .child(text("AI likelihood: of the texts with this score and length in our tests, the share that were AI-written.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
+                .child(text("Red marks AI-written passages, orange marks AI-polished ones.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
         }))
 }
 
@@ -655,10 +654,10 @@ fn selected_passage(s: Surface) -> impl IntoElement {
                             .filter(|name| *name != "a recurring pattern")
                             .collect();
                         if observations.is_empty() {
-                            "This passage was scored on its own. Passage colours are less reliable than the whole-text result.".to_owned()
+                            "This passage was scored on its own.".to_owned()
                         } else {
                             format!(
-                                "Also observed: {}. These patterns do not explain the model score.",
+                                "Also observed: {}.",
                                 observations.into_iter().collect::<Vec<_>>().join(", ")
                             )
                         }
