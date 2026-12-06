@@ -192,7 +192,9 @@ jobs:
           fi
           [ -n "$(ls -A "$out")" ] || { echo "no bundles under app/dist"; find app/dist -maxdepth 3 | head -40; exit 1; }
           cd "$out"
-          for f in *; do shasum -a 256 "$f" | cut -d' ' -f1 > "$f.sha256"; done
+          # Windows runners have sha256sum but no shasum.
+          if command -v shasum >/dev/null; then sum="shasum -a 256"; else sum=sha256sum; fi
+          for f in *; do $sum "$f" | cut -d' ' -f1 > "$f.sha256"; done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -220,7 +222,7 @@ jobs:
           # and the server has to come up without a model anyway.
           docker run -d --name hosted -p 8177:8177 \
             --entrypoint botest botest-hosted:${{ github.ref_name }} \
-            serve --public --rate-limit 60
+            serve --public --rate-limit 60 --no-model
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8177/health > /dev/null 2>&1; then ok=1; break; fi
             sleep 2
