@@ -267,6 +267,6 @@ jobs:
             The hosted delivery is not a download: it is the same binary run as
             `botest serve --public`, and the `Dockerfile` in the repository builds it.
 
-            The desktop bundles are **not signed**. macOS and Windows will both warn
-            about that, and they are right to: an unsigned bundle is one whose
-            publisher your machine cannot verify.
+            **Mac:** open the `.dmg`, drag botest to Applications. On first launch,
+            go to System Settings → Privacy & Security → Open Anyway.
+            **Windows:** if SmartScreen appears, click More info → Run anyway.
