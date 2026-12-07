@@ -192,6 +192,9 @@ jobs:
           fi
           [ -n "$(ls -A "$out")" ] || { echo "no bundles under app/dist"; find app/dist -maxdepth 3 | head -40; exit 1; }
           cd "$out"
+          for f in *; do
+            ext="${f#*.}"; mv "$f" "botest-app-${{ github.ref_name }}-${{ matrix.target }}.$ext"
+          done
           # Windows runners have sha256sum but no shasum.
           if command -v shasum >/dev/null; then sum="shasum -a 256"; else sum=sha256sum; fi
           for f in *; do $sum "$f" | cut -d' ' -f1 > "$f.sha256"; done
@@ -251,22 +254,17 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: dist/**/*
           draft: true
           body: |
-            Binaries for ${{ github.ref_name }}. Each archive carries the licence,
-            the readme and a SHA-256 file. The model is not bundled: run
-            `botest model fetch` once after installing.
+            ## Desktop app
+            The model is inside. Download, open, paste a text.
 
-            Two deliveries are attached, both built from this one codebase:
+            - **Mac** (Apple silicon): `botest-app-${{ github.ref_name }}-macos.zip`. Unzip, move botest to Applications. On first launch: System Settings → Privacy & Security → Open Anyway.
+            - **Windows**: `botest-app-${{ github.ref_name }}-windows.zip`. If SmartScreen appears: More info → Run anyway.
+            - **Linux**: `botest-app-${{ github.ref_name }}-linux.tar.gz`.
 
-            - the command line tool and the page it serves (`botest-*`)
-            - the desktop application (`desktop-*`: `.dmg`, `.msi`, `.deb`,
-              `.AppImage`), which scores in its own process and opens no port
+            ## Command line
+            `botest-${{ github.ref_name }}-<platform>` for macOS, Linux (x86_64, arm64) and Windows. Run `botest model fetch` once after installing.
 
-            The hosted delivery is not a download: it is the same binary run as
-            `botest serve --public`, and the `Dockerfile` in the repository builds it.
-
-            **Mac:** open the `.dmg`, drag botest to Applications. On first launch,
-            go to System Settings → Privacy & Security → Open Anyway.
-            **Windows:** if SmartScreen appears, click More info → Run anyway.
+            Every file has a `.sha256` beside it. Try it in your browser first: https://botest.app
