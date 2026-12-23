@@ -1,5 +1,5 @@
 // The page side of the demo: sends the text to the worker and renders the result the
-// same way the desktop app does (one likelihood decides headline and colour).
+// same way the desktop app does (document and passages are judged separately).
 const $ = (id) => document.getElementById(id);
 const input = $('input'), marked = $('marked'), status = $('status'), bar = $('bar');
 const SAMPLE = `Hi Daniel,
@@ -42,25 +42,12 @@ function onMessage(e) {
 function verdict(report) {
   const d = report.doc;
   if (!d.assessable) return { headline: d.reason || 'This text cannot be assessed.', grade: '', like: '' };
-  const p = d.ai_likelihood;
-  const words = d.words || 0;
-  let headline, grade;
-  if (p == null) { headline = 'No verdict available'; grade = ''; }
-  else if (p >= 0.9) { headline = 'Very likely AI-written'; grade = 'ai'; }
-  else if (p >= 0.7) { headline = 'Likely AI-written'; grade = 'ai'; }
-  else if (p >= 0.5) { headline = 'Possibly AI-written'; grade = 'polished'; }
-  else if (words < 60) { headline = 'Too short to judge'; grade = ''; }
-  else if (p >= 0.3) { headline = 'No clear AI signal'; grade = 'human'; }
-  else { headline = 'Reads as human-written'; grade = 'human'; }
-  let like = p == null ? '' : `AI likelihood ${Math.round(p * 100)}%`;
-  const ps = report.passages || [];
-  const all = ps.reduce((a, x) => a + (x.end - x.start), 0);
-  const flagged = ps.filter((x) => x.grade === 'ai' || x.grade === 'polished').reduce((a, x) => a + (x.end - x.start), 0);
-  if (all > 0 && flagged > 0 && flagged * 2 < all && p >= 0.5) {
-    headline = 'Part of this text reads as AI-written';
-    like = like.replace('AI likelihood', 'Marked part: AI likelihood');
-  }
-  return { headline, grade, like };
+  const g = d.grade, words = d.words || 0;
+  if (g === 'ai') return { headline: 'Reads as AI-written', grade: 'ai', like: '' };
+  if (g === 'polished') return { headline: 'Reads as AI-polished', grade: 'polished', like: '' };
+  if (g === 'human') return { headline: 'Reads as human-written', grade: 'human', like: '' };
+  if (words < 60) return { headline: 'Too short to judge', grade: '', like: 'Under 60 words there is too little text to call it human.' };
+  return { headline: 'No verdict available', grade: '', like: '' };
 }
 
 function render(report, ms) {
@@ -75,9 +62,8 @@ function render(report, ms) {
   marked.textContent = '';
   let at = 0;
   for (const p of (report.passages || [])) {
-    let g = p.grade;
+    const g = p.grade;
     if (g !== 'ai' && g !== 'polished') continue;
-    if (v.grade === 'ai' && g === 'polished') g = 'ai';
     if (p.start > at) marked.append(dec.decode(bytes.slice(at, p.start)));
     const span = document.createElement('span');
     span.className = 'mark-' + g;

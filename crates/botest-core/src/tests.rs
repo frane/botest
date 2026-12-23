@@ -331,3 +331,39 @@ fn what_somebody_actually_wrote_still_is() {
         assert!(super::is_prose(line), "should still be judged: {line}");
     }
 }
+
+#[test]
+fn passage_predictions_do_not_promote_a_document_or_inherit_its_grade() {
+    struct ByLength(ConstantScorer, bool);
+    impl Scorer for ByLength {
+        fn info(&self) -> &ModelInfo {
+            self.0.info()
+        }
+        fn score(&self, text: &str, lang: &Lang) -> anyhow::Result<TokenScores> {
+            let full = text.contains("\n\n");
+            let logit = match (full, self.1) {
+                (true, false) => -10.,
+                (false, true) => 0.,
+                _ => 10.,
+            };
+            ConstantScorer::new(logit).score(text, lang)
+        }
+    }
+    let text = format!("{LONG_CLEAN}\n\n{LONG_CLEAN}");
+    let cuts = calibration::Cuts { polished: 1.0, ai: 2.0 };
+    for red in [false, true] {
+        let mut cal = calibration();
+        cal.languages.get_mut("en").unwrap().grade = Some(calibration::GradeCuts { text: cuts, passage: cuts });
+        let engine = Engine::new(Analyzer::new().unwrap(), Some(Box::new(ByLength(ConstantScorer::new(0.), red))), cal);
+        let report = engine.score(&text, &en()).unwrap();
+        assert_eq!(report.doc.grade, Some(if red { Grade::Ai } else { Grade::Human }));
+        assert_eq!(report.passages.len(), 2);
+        let expected = if red { Grade::Polished } else { Grade::Ai };
+        assert!(report.passages.iter().all(|p| p.grade == Some(expected)));
+        assert_eq!(report.doc.ai_share, Some(if red { 0.0 } else { 1.0 }));
+        let doc = serde_json::to_value(report.doc).unwrap();
+        for key in ["accuracy_at_this_length", "ai_likelihood", "confidence"] {
+            assert!(doc.get(key).is_none());
+        }
+    }
+}

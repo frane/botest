@@ -2,11 +2,11 @@
 
 **Spot AI-written text. Right on your device.**
 
-botest reads any text, gives you an AI likelihood and highlights the passages that read as AI-written. Everything runs on your computer: no account, no upload, no internet needed.
+botest reads any text, tells you whether it reads as AI-written and highlights the passages that read as AI-written. Everything runs on your computer: no account, no upload, no internet needed.
 
 ![botest](site/img/app-ai-en.webp)
 
-- **AI likelihood**: one percentage for the whole text, with a verdict that matches it.
+- **One verdict**: AI-written, AI-polished or human-written, for the whole text.
 - **Highlighted passages**: red for AI-written, orange for AI-polished.
 - **100% local**: the model ships inside the app.
 - **Nine languages**: English, German, Spanish, French, Italian, Dutch, Polish, Portuguese and Turkish.

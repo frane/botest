@@ -624,13 +624,12 @@ fn assessment(s: Surface, limits: Signal<bool>) -> impl IntoElement {
             .child(view().w(px(10.0)).h(px(10.0)).rounded_full().bg(move || if s.verdict.get().assessable { grade_color(&s.verdict.get().grade) } else { secondary() }))
             .child(text("Result").text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(secondary)))
         .child(text(move || { let v=s.verdict.get();v.error.unwrap_or(v.headline) }).text_size(px(22.0)).letter_spacing(px(-0.5)).line_height(px(28.0)).font_weight(FontWeight::SEMIBOLD))
-        .child(when(move || { let v=s.verdict.get(); v.assessable && !v.likelihood.is_empty() }, move || text(move || s.verdict.get().likelihood).text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD)))
         .child(text(move || { let v=s.verdict.get(); if !v.assessable { "Your text was not assessed.".to_owned() } else { v.caveat.unwrap_or_default() } }).text_size(px(12.0)).line_height(px(20.0)).text_color(secondary))
         .child(action(move || if limits.get() { "Hide limitations".to_owned() } else { "How to read this result".to_owned() },move || limits.set(!limits.get()),false))
         .child(when(move || limits.get(), || {
             view().pt_3().border_t_1().border_t_color(line).gap_3()
-                .child(text("AI likelihood: of the texts with this score and length in our tests, the share that were AI-written.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
-                .child(text("Red marks AI-written passages, orange marks AI-polished ones.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
+                .child(text("These signals can be wrong. They cannot establish authorship or intent.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
+                .child(text("Passages are checked separately. Short passages may be ungraded.").text_size(px(11.0)).line_height(px(18.0)).text_color(secondary))
         }))
 }
 
@@ -653,8 +652,8 @@ fn selected_passage(s: Surface) -> impl IntoElement {
         )
         .child(
             text(move || match selected().map(|m| m.level) {
-                Some(g) if g == "ai" => "Passage reads as AI-written".to_owned(),
-                Some(_) => "Passage reads as AI-polished".to_owned(),
+                Some(g) if g == "ai" => "Reads as AI-written".to_owned(),
+                Some(_) => "Reads as AI-polished".to_owned(),
                 None => String::new(),
             })
             .text_size(px(15.0))

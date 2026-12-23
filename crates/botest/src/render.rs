@@ -60,15 +60,22 @@ pub fn report(text: &str, r: &Report, style: &Style, show_text: bool) -> String 
     let strong = r.spans.iter().filter(|s| s.level >= Level::Moderate).count();
     let light = r.spans.iter().filter(|s| s.level == Level::Light).count();
     let _ = writeln!(out, "{}", copy::header(strong, light));
+    let finding = match r.doc.grade {
+        Some(botest_core::Grade::Ai) => "Reads as AI-written",
+        Some(botest_core::Grade::Polished) => "Reads as AI-polished",
+        Some(botest_core::Grade::Human) => "Reads as human-written",
+        None if r.doc.words < botest_core::UNDECIDED_HUMAN_WORDS => "Too short to judge",
+        None => "No writing grade available",
+    };
+    let _ = writeln!(out, "{finding}");
     let _ = writeln!(
         out,
         "{}",
         style.dim(&format!(
-            "level {}, score {}, confidence {}{}, {} words, lang {}",
+            "gate level {}, score {}{}, {} words, lang {}",
             level_or_none(r.doc.level),
             num_or_dash(r.doc.score),
-            num_or_dash(r.doc.confidence),
-            if r.doc.low_confidence { " (low)" } else { "" },
+            if r.doc.low_confidence { " (limited context)" } else { "" },
             r.doc.words,
             r.lang
         ))

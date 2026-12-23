@@ -18,24 +18,13 @@ pub struct DocOut {
     /// short. A missing score is not a clean score.
     pub score: Option<f32>,
     pub level: Option<Level>,
-    /// A heuristic from text length, model use and calibration state. Not a probability.
-    ///
-    /// Kept because other tools read it, but nothing should be shown to a reader from
-    /// it: it is a function of length alone and never looks at the score, so a long
-    /// document reads 1.00 whether it landed at 0.02 or on the threshold. Use
-    /// `accuracy_at_this_length`, which is a measurement.
+    /// Legacy length heuristic. No longer populated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f32>,
     pub low_confidence: bool,
     pub words: usize,
-    /// How often this version gets documents of this length right, measured.
-    ///
-    /// Document AUROC on the round 10 Latin-script held-out sets, 66,000 documents, by
-    /// word count: 0.85 below 50, 0.93 to 75, 0.96 to 100, 0.97 to 500, 1.00 above.
-    /// This is a property of the length band and not of the document in hand - it does
-    /// not say this answer is right, it says how often answers like it are - and that
-    /// is the strongest honest claim available. A real per-document certainty needs the
-    /// score's distance from the threshold and has not been validated.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Retained to deserialize old reports. Historical AUROC is not accuracy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accuracy_at_this_length: Option<f32>,
     /// False when this version cannot judge the text. `reason` says why, in one sentence.
     pub assessable: bool,
@@ -51,9 +40,7 @@ pub struct DocOut {
     /// run or the calibration carries no cuts for the language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grade: Option<Grade>,
-    /// Calibrated chance (0-1) that a text with this score and length is machine-written,
-    /// at equal priors: the share of generated texts among those in the fit set that score
-    /// like it. None when no table was fitted for this calibration version.
+    /// Legacy equal-prior lookup, omitted by the independent policy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_likelihood: Option<f32>,
     /// Share of the graded words in passages coloured ai: how much of the text reads as
@@ -65,13 +52,7 @@ pub struct DocOut {
     pub polished_share: Option<f32>,
 }
 
-/// Three colours and no more, because that is what the measurement carries.
-///
-/// Held out, in all nine shipped languages: about three texts in four land in the right
-/// one of these. A fourth step for light edits (5-20% of words changed) pulled that down
-/// to 52-62%: the model reads light edits as human, so `human` here means "human, or
-/// touched so lightly it cannot be told apart". `polished` is a human text a model
-/// reworked (more than 20% of words changed); `ai` is generated.
+/// Evidence categories. Human means no clear signal. No category establishes authorship.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Grade {
@@ -80,7 +61,7 @@ pub enum Grade {
     Ai,
 }
 
-/// A run of three to five sentences inside one paragraph, scored on its own.
+/// An independently scored run of sentences inside one paragraph.
 ///
 /// On its own, not inside the document: a generated passage cut out and scored alone
 /// separated from equally long human runs at AUROC 0.93, against 0.86 scored in place

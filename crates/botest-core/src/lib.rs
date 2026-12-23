@@ -112,31 +112,7 @@ pub struct Engine {
 /// fragment carries no mark at all.
 pub const MIN_SENTENCE_WORDS: usize = 5;
 
-/// How often this version judges a document of this length correctly.
-///
-/// Document AUROC on the round 10 Latin-script held-out sets, 66,000 documents, by word
-/// count. Published rather than computed so that what the product tells a reader is the
-/// number a script in this repository produced, and so that it is obviously stale when
-/// the model changes: `eval/accuracy_by_length.py` regenerates it.
-///
-/// This is a property of the length band, not of the document in hand. It does not say
-/// this answer is right; it says how often answers like it are. That is the strongest
-/// honest claim available, and it is not what the old `confidence` field offered - that
-/// was `sqrt(words / 150)`, a length gauge with a name that implied certainty.
-pub const ACCURACY_BY_LENGTH: &[(usize, f32)] =
-    &[(50, 0.85), (75, 0.93), (100, 0.96), (150, 0.97), (500, 0.97), (usize::MAX, 1.00)];
-
-/// The measured accuracy for a document of `words` words.
-pub fn accuracy_at_length(words: usize) -> f32 {
-    ACCURACY_BY_LENGTH.iter().find(|(upto, _)| words < *upto).map_or(1.00, |(_, a)| *a)
-}
-
-/// Below this many words a score is returned but marked low confidence.
-///
-/// Not a guess. Document AUROC on the round 10 Latin-script held-out sets, 66,000
-/// documents, is 0.850 for texts of 30-50 words against 0.975 at 100-150 and 1.000
-/// past 500. The 30-word floor in the calibration decides whether the model runs at
-/// all; this decides whether the answer should be presented as a firm one.
+/// Below this many words, warn that the model has limited context.
 pub const SHORT_TEXT_WORDS: usize = 50;
 
 /// Below this many words a text is never graded human: an uncoloured short text has no
@@ -148,9 +124,6 @@ pub const SHORT_TEXT_WORDS: usize = 50;
 /// messages score like human ones, so "human" there is a guess. Orange and red stay: they
 /// are fitted to colour about 3% of human texts at any length.
 pub const UNDECIDED_HUMAN_WORDS: usize = 60;
-
-/// Smallest window a passage is scored in. See `passages` in `Engine::report`.
-pub const WINDOW_WORDS: usize = 60;
 
 /// What `resolve_lang` reports when the text gives it nothing to go on.
 pub const UNKNOWN_LANG: &str = "und";
@@ -559,78 +532,49 @@ impl Engine {
             .as_ref()
             .and_then(|p| (!p.is_empty()).then(|| p.iter().map(|x| 3.0 * sigmoid(x.2)).sum::<f32>() / p.len() as f32));
 
-        // Passages from overlapping windows. Every run of neighbouring judged sentences that
-        // reaches WINDOW_WORDS is scored on its own (the shortest such run from each
-        // sentence, and the next longer one), and each sentence takes the strongest score of
-        // any window it sits in. One fixed cut into blocks of about four sentences averaged a
-        // strong line with weak ones: in a real generated email the same sentences scored
-        // 0.04 in one block and 2.76 grouped differently. Neighbouring sentences with the same
-        // colour then form one passage.
-        // Windows of at least WINDOW_WORDS: at the model's 30-word floor a window spiked to
-        // the top score on a third of human German emails and on a news report; at 60 words
-        // those stayed at the floor and the generated emails stayed flagged. A text shorter
-        // than that is one window.
-        let js: Vec<&S> = sents.iter().filter(|s| s.judged).collect();
-        let total: usize = js.iter().map(|s| s.words).sum();
-        let floor = WINDOW_WORDS.max(self.min_words_for_model(&lang)).min(total.max(1));
-        let mut best = vec![f32::NEG_INFINITY; js.len()];
-        if let (Some(sc), true) = (&self.scorer, tokens.is_some()) {
-            let mut seen = std::collections::HashSet::new();
-            for i in 0..js.len() {
-                let mut words = 0;
-                let mut j = i;
-                while j < js.len() && words < floor {
-                    words += js[j].words;
-                    j += 1;
-                }
-                if words < floor {
-                    break;
-                }
-                for end in [j, (j + 1).min(js.len())] {
-                    if !seen.insert((i, end)) {
-                        continue;
-                    }
-                    let Ok(ts) = sc.score(&text[js[i].start..js[end - 1].end], &lang) else { continue };
-                    if ts.tokens.is_empty() {
-                        continue;
-                    }
-                    let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
-                    for b in &mut best[i..end] {
-                        *b = b.max(g);
-                    }
-                }
-            }
-        }
-        let mut passages: Vec<PassageOut> = Vec::new();
-        for (s, &g) in js.iter().zip(&best) {
-            if !g.is_finite() {
+        // Document and passage evidence have separate reference distributions.
+        let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
+        let grade = if grade == Some(Grade::Human) && f.word_count < UNDECIDED_HUMAN_WORDS { None } else { grade };
+
+        // Split each paragraph into roughly four-sentence runs. Never join separate
+        // paragraphs to clear the minimum. Skip runs too short to judge.
+        let mut groups: Vec<(usize, usize, usize)> = Vec::new();
+        for i in 0..f.units.len() {
+            let ss: Vec<&S> = sents.iter().filter(|s| s.unit == i && s.judged).collect();
+            let n = ss.len();
+            if n == 0 {
                 continue;
             }
-            let grade = cal.grade.map(|c| c.passage.grade(g));
-            match passages.last_mut() {
-                Some(p) if p.grade == grade && p.end <= s.start => {
-                    p.end = s.end;
-                    p.words += s.words;
-                    p.grade_score = p.grade_score.max(g);
-                }
-                _ => passages.push(PassageOut { start: s.start, end: s.end, words: s.words, grade_score: g, grade }),
-            }
-        }
-        // The text reads at its strongest passage, not only at its average: a passage well
-        // above the human floor is a signal, and averaging it with the rest of the text threw
-        // it away. A short email with one strongly generated paragraph scored 0.04 as a whole
-        // and 0.86 in that paragraph.
-        let grade_score = grade_score.map(|g| passages.iter().map(|p| p.grade_score).fold(g, f32::max));
-        let grade = grade_score.and_then(|g| cal.grade.map(|c| c.text.grade(g)));
-        if let (Some(c), Some(g)) = (cal.grade, grade) {
-            // A passage that lifts the text carries the text's colour, so the mark is on the page.
-            for p in &mut passages {
-                let pg = c.text.grade(p.grade_score);
-                if pg > Grade::Human && p.grade.is_none_or(|x| x < pg) && pg <= g {
-                    p.grade = Some(pg);
+            let k = ((n as f32) / 4.0).round().max(1.0) as usize;
+            for j in 0..k {
+                let (a, b) = (j * n / k, (j + 1) * n / k);
+                if a < b {
+                    groups.push((ss[a].start, ss[b - 1].end, ss[a..b].iter().map(|s| s.words).sum()));
                 }
             }
         }
+        let floor = self.min_words_for_model(&lang);
+        let passages: Vec<PassageOut> = match (&self.scorer, tokens.is_some()) {
+            (Some(sc), true) => groups
+                .into_iter()
+                .filter(|g| g.2 >= floor)
+                .filter_map(|(a, b, words)| {
+                    let ts = sc.score(&text[a..b], &lang).ok()?;
+                    if ts.tokens.is_empty() {
+                        return None;
+                    }
+                    let g = ts.tokens.iter().map(|k| 3.0 * sigmoid(k.logit)).sum::<f32>() / ts.tokens.len() as f32;
+                    Some(PassageOut {
+                        start: a,
+                        end: b,
+                        words,
+                        grade_score: g,
+                        grade: cal.grade.map(|c| c.passage.grade(g)),
+                    })
+                })
+                .collect(),
+            _ => vec![],
+        };
         // Share of the graded words in each colour: how much of the text reads as generated.
         let share = |want: Grade| -> Option<f32> {
             let total: usize = passages.iter().map(|p| p.words).sum();
@@ -639,31 +583,6 @@ impl Engine {
             })
         };
         let (ai_share, polished_share) = (share(Grade::Ai), share(Grade::Polished));
-        // The whole text never reads cleaner than its own passages: red when red passages
-        // hold half its graded words, at least polished when coloured ones do. The text cuts
-        // are fitted on texts of one kind throughout; a text that is half generated sits
-        // between them and the passages are what see it.
-        let floor = match (ai_share, polished_share) {
-            (Some(a), _) if a >= 0.5 => Some(Grade::Ai),
-            (Some(a), Some(p)) if a + p >= 0.5 => Some(Grade::Polished),
-            _ => None,
-        };
-        let grade = match (grade, floor) {
-            (Some(g), Some(f)) => Some(g.max(f)),
-            (g, _) => g,
-        };
-        // In a text that reads as AI-written, a passage the model already finds polished is
-        // part of that text, not a separate lighter one: it shows red, so the colours on the
-        // page never contradict the verdict above them. Human passages stay unmarked.
-        let grade = if grade == Some(Grade::Human) && f.word_count < UNDECIDED_HUMAN_WORDS { None } else { grade };
-        if grade == Some(Grade::Ai) {
-            for p in &mut passages {
-                if p.grade == Some(Grade::Polished) {
-                    p.grade = Some(Grade::Ai);
-                }
-            }
-        }
-
         let paragraphs = f
             .units
             .iter()
@@ -729,32 +648,12 @@ impl Engine {
         top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
 
         let model_used = probs.is_some();
-        // Accuracy is a function of length, and the drop below SHORT_TEXT_WORDS is not
-        // gentle. Measured on the round 10 Latin-script held-out documents, 66,000 of
-        // them, document AUROC by length:
-        //
-        //    30-50 words   0.850      100-150   0.975
-        //    50-75         0.932      150-250   0.969
-        //    75-100        0.955      500+      1.000
-        //
-        // A text just over the floor is twelve points below the bar a language has to
-        // clear to ship at all, so answering with the same confidence as a 600-word
-        // essay misrepresents it. The score is still returned - refusing twice over
-        // would be worse - but it is marked low confidence and says why.
         let short = f.word_count < SHORT_TEXT_WORDS;
         let low_confidence = !model_used || f.word_count < self.calibration.fusion.min_words_for_model || short;
         let mut notes = notes;
         if short && model_used {
-            notes.push(format!(
-                "short text: {} words. Below {SHORT_TEXT_WORDS} this version is markedly less \
-                 reliable - document AUROC 0.85 at 30-50 words against 0.97 above 100 - so read \
-                 this as a weak signal, not a finding.",
-                f.word_count
-            ));
+            notes.push(format!("Only {} words. Treat any signal as uncertain.", f.word_count));
         }
-        let confidence = (f.word_count as f32 / 150.0).min(1.0).sqrt()
-            * if model_used { 1.0 } else { 0.6 }
-            * if cal.calibrated { 1.0 } else { 0.8 };
 
         let sentence_scores = sents
             .iter()
@@ -784,17 +683,15 @@ impl Engine {
                 // another. Display rounds; the number does not.
                 score: Some(doc_score),
                 level: Some(cal.thresholds.level(doc_score)),
-                confidence: Some(round(confidence)),
-                accuracy_at_this_length: model_used.then(|| accuracy_at_length(f.word_count)),
+                confidence: None,
+                accuracy_at_this_length: None,
                 low_confidence,
                 words: f.word_count,
                 assessable: true,
                 reason: None,
                 grade_score,
                 grade,
-                ai_likelihood: grade_score
-                    .and_then(|g| calibration::ai_likelihood(&self.calibration.version, g, f.word_count))
-                    .map(round),
+                ai_likelihood: None,
                 ai_share,
                 polished_share,
             },

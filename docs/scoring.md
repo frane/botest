@@ -2,7 +2,7 @@
 
 This file is the definition. The code in `crates/botest-core/src/lib.rs` (`Engine::fuse`) implements it, and a change to one without the other is a bug.
 
-All scores lie in [0, 1]. Higher means more generic.
+Gate scores lie in [0, 1]. Higher means a stronger signal. Document and passage grades are separate; their raw mean expected levels lie in [0, 3].
 
 ## Inputs
 
@@ -88,13 +88,9 @@ The model is skipped, and the report says why in `notes`, when:
 
 In each case S_s = f_s and `doc.low_confidence` is true.
 
-## Confidence
+## Uncertainty
 
-`doc.confidence` is a heuristic and not a probability:
-
-c = √min(1, words/150) × (1 if the model ran, else 0.6) × (1 if the language is calibrated, else 0.8)
-
-It says how much evidence stands behind the level. Slice 2 replaces it with a value derived from the fitted calibration.
+The experimental engine omits the historical length heuristic, length AUROC and equal-prior lookup. Low context and refusals remain visible. Gate scores do not estimate author probabilities.
 
 ## Spans
 

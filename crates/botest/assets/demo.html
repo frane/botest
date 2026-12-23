@@ -342,7 +342,7 @@ function verdict(r, markedWords) {
 function details(r) {
   const rows = [
     ["Level", r.doc.level],
-    ["Confidence", r.doc.confidence == null ? "-" : r.doc.confidence.toFixed(2) + (r.doc.low_confidence ? " (low)" : "")],
+    ["Verdict", ({ ai: "AI-written", polished: "AI-polished", human: "Human-written" })[r.doc.grade] || "Uncertain"],
     ["Language", r.lang],
     ["Words", String(r.doc.words)],
     ["Model", r.model.name + " " + r.model.quant],
